@@ -178,6 +178,17 @@ logoutReason]`; everything else differs between the two implementations:
   without it `instanceof Identity` is false until something asks for the name.
 - `SimpleIdentity::setId()` normalizes numeric strings to int only when the round-trip
   is lossless (`'123'` → `123`; `'0123'` stays a string).
+- **`SimpleIdentity` serializes as `id`, `roles`, `data` plus the public and
+  protected properties of a subclass**, these under `"\0*\0name"`, so a subclass
+  may even have its own `$id`, `$roles` or `$data`. They are read and restored raw:
+  hooks do not run, virtual properties are left out and `private(set)` is no obstacle.
+  Private properties of a subclass are out of reach of the parent: a subclass
+  that has them extends `__serialize()`/`__unserialize()` itself, and the
+  parent skips private keys. `__unserialize()` also reads the 3.x default
+  format (core values under the private keys of `Nette\Security\Identity`,
+  public properties of a subclass under plain names). A payload without an ID throws; a key
+  naming no property of the object is ignored, so a property removed from
+  a subclass does not break stored sessions.
 
 ## Navigation map
 
@@ -191,4 +202,4 @@ logoutReason]`; everything else differs between the two implementations:
 | Identity lifecycle, veto, seams | `User::loadStoredData`, `login`/`logout`, `IdentityHandler` |
 | Sliding expiration, fixation defence, namespaces | `SessionStorage` |
 | Token-only persistence | `CookieStorage`, `TokenIdentity` |
-| BC aliases, serialized identities | `compatibility.php`, `compatibility-intf.php` |
+| BC aliases, serialized identities | `compatibility.php`, `compatibility-intf.php`, `SimpleIdentity::__unserialize` |

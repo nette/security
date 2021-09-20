@@ -7,6 +7,7 @@
 
 namespace Nette\Security;
 
+use Nette;
 use function in_array, is_string;
 
 
@@ -121,6 +122,46 @@ class SimpleIdentity implements IIdentity
 	public function __isset(string $key): bool
 	{
 		return isset($this->data[$key]) || in_array($key, ['id', 'roles', 'data'], true);
+	}
+
+
+	/**
+	 * Returns id, roles, data and the public and protected properties of a subclass, which may have the same names.
+	 * @return array<string, mixed>
+	 */
+	public function __serialize(): array
+	{
+		$res = ['id' => $this->id, 'roles' => $this->roles, 'data' => $this->data];
+		foreach (get_mangled_object_vars($this) as $key => $value) {
+			if ($key[0] !== "\0" || $key[1] === '*') { // private properties are left to the subclass
+				$res["\0*\0" . ltrim($key, "\0*")] = $value;
+			}
+		}
+
+		return $res;
+	}
+
+
+	/**
+	 * Restores also the format of 3.x. Private properties of a subclass are left to the subclass.
+	 * @param  array<string, mixed>  $data
+	 */
+	public function __unserialize(array $data): void
+	{
+		$old = "\0Nette\\Security\\Identity\0";
+		$prefix = isset($data[$old . 'id']) ? $old : '';
+		$this->id = $data[$prefix . 'id'] ?? throw new Nette\InvalidStateException('The serialized identity has no ID.');
+		$this->roles = $data[$prefix . 'roles'] ?? [];
+		$this->data = $data[$prefix . 'data'] ?? [];
+		unset($data[$prefix . 'id'], $data[$prefix . 'roles'], $data[$prefix . 'data']);
+
+		foreach ($data as $key => $value) {
+			$name = str_starts_with($key, "\0*\0") ? substr($key, 3) : $key;
+			$property = property_exists($this, $name) ? new \ReflectionProperty($this, $name) : null;
+			if ($property && !$property->isPrivate() && !$property->isVirtual()) {
+				$property->setRawValue($this, $value);
+			}
+		}
 	}
 }
 
