@@ -78,11 +78,10 @@ namespace
 				Assert::same('john', $user->getId());
 			}
 			Assert::same('john', $user->getIdentity()->getId());
-			Assert::same('john', $user->id);
 			Assert::same(['john'], array_map([$user, 'getId'], [1])); // called by an internal function
 		});
-		$line = __LINE__ - 6;
-		Assert::same(array_map(describe(...), [$line, $line + 2, $line + 3, $line + 4]), $notices);
+		$line = __LINE__ - 5;
+		Assert::same(array_map(describe(...), [$line, $line + 2, $line + 3]), $notices);
 	});
 
 
