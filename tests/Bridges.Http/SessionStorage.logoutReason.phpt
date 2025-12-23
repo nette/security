@@ -29,11 +29,11 @@ test('manual logout', function () {
 
 	$storage->clearAuthentication(clearIdentity: true);
 	Assert::same([false, null, User::LogoutManual], $storage->getState());
-	Assert::same([false, null, User::LogoutManual], (new SessionStorage($session))->getState());
+	Assert::same([false, null, User::LogoutManual], new SessionStorage($session)->getState());
 
 	$storage = new SessionStorage($session);
 	$storage->saveAuthentication(new SimpleIdentity('john'));
-	Assert::equal([true, new SimpleIdentity('john'), null], (new SessionStorage($session))->getState());
+	Assert::equal([true, new SimpleIdentity('john'), null], new SessionStorage($session)->getState());
 });
 
 
@@ -44,8 +44,8 @@ test('inactivity', function () {
 	$storage->saveAuthentication(new SimpleIdentity('john'));
 	$session->getSection('Nette.Http.UserStorage/')->set('expireTime', time() - 1);
 
-	Assert::same([false, null, User::LogoutInactivity], (new SessionStorage($session))->getState());
-	Assert::same([false, null, User::LogoutInactivity], (new SessionStorage($session))->getState());
+	Assert::same([false, null, User::LogoutInactivity], new SessionStorage($session)->getState());
+	Assert::same([false, null, User::LogoutInactivity], new SessionStorage($session)->getState());
 });
 
 
@@ -61,7 +61,7 @@ test('invalid state is dropped', function () {
 		$section->set('authenticated', $authenticated);
 		$section->set('identity', $identity);
 		$section->set('reason', User::LogoutManual);
-		Assert::same([false, null, null], (new SessionStorage($session))->getState());
+		Assert::same([false, null, null], new SessionStorage($session)->getState());
 	}
 });
 

@@ -42,7 +42,7 @@ function startRequest(?string $id = null, string $class = Session::class): Sessi
 
 function createUser(Session $session, string $namespace = ''): User
 {
-	return new User((new SessionStorage($session))->setNamespace($namespace));
+	return new User(new SessionStorage($session)->setNamespace($namespace));
 }
 
 

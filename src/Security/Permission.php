@@ -154,13 +154,7 @@ class Permission implements Authorizator
 			return $inherits;
 		}
 
-		foreach ($this->roles[$role]['parents'] as $parent => $foo) {
-			if ($this->roleInheritsFrom((string) $parent, $inherit)) {
-				return true;
-			}
-		}
-
-		return false;
+		return array_any($this->roles[$role]['parents'], fn($foo, $parent) => $this->roleInheritsFrom((string) $parent, $inherit));
 	}
 
 
@@ -784,9 +778,9 @@ class Permission implements Authorizator
 		);
 
 		$decide = function (\Closure $applies) use ($own, $common): ?bool {
-			$rule = array_values(array_filter($own, $applies))[0] ?? null;
-			$stronger = array_filter($common, fn(array $item): bool => $applies($item) && (!$rule || $item['level'] < $rule['level']));
-			return (array_values($stronger)[0] ?? $rule)['type'] ?? null;
+			$rule = array_find($own, $applies);
+			$stronger = array_find($common, fn(array $item): bool => $applies($item) && (!$rule || $item['level'] < $rule['level']));
+			return ($stronger ?? $rule)['type'] ?? null;
 		};
 
 		foreach ([...$own, ...$common] as ['privilege' => $name]) {
