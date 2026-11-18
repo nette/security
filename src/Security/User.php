@@ -34,14 +34,8 @@ class User
 	/** @deprecated use User::LogoutManual */
 	public const LOGOUT_MANUAL = self::LogoutManual;
 
-	/** @deprecated use User::LogoutManual */
-	public const MANUAL = self::LogoutManual;
-
 	/** @deprecated use User::LogoutInactivity */
 	public const LOGOUT_INACTIVITY = self::LogoutInactivity;
-
-	/** @deprecated use User::LogoutInactivity */
-	public const INACTIVITY = self::LogoutInactivity;
 
 	/** role for an unauthenticated user, unless a guest identity provides its own roles */
 	public string $guestRole = 'guest';
