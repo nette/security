@@ -8,7 +8,7 @@
 namespace Nette\Security;
 
 use Nette;
-use function is_array;
+use function is_array, is_string;
 
 
 /**
@@ -16,8 +16,11 @@ use function is_array;
  *
  * This solution is mostly based on Zend_Acl (c) Zend Technologies USA Inc. (https://www.zend.com), new BSD license
  */
-class Permission implements Authorizator
+class Permission implements Authorizator, Voter
 {
+	/** privilege without rules of its own, subject only to those for all privileges */
+	private const UnknownPrivilege = "\0";
+
 	/** @var array<string, array{parents: array<string, true>, children: array<string, true>}> */
 	private array $roles = [];
 
@@ -550,11 +553,21 @@ class Permission implements Authorizator
 	 * A rule for all Roles takes precedence only when its Resource is more specific.
 	 * @throws Nette\InvalidStateException
 	 */
-	public function isAllowed(
+	final public function isAllowed(
 		?string $role = self::All,
 		string|Resource|null $resource = self::All,
 		?string $privilege = self::All,
 	): bool
+	{
+		return $this->decide($role, $resource, $privilege) ?? self::Deny;
+	}
+
+
+	/**
+	 * Resolves the query like isAllowed(), but returns null when the default deny-all rule denies it,
+	 * so that an explicit deny can be told from the default one.
+	 */
+	private function decide(?string $role, string|Resource|null $resource, ?string $privilege): ?bool
 	{
 		$prevQueriedRole = $this->queriedRole;
 		$prevQueriedResource = $this->queriedResource;
@@ -580,7 +593,8 @@ class Permission implements Authorizator
 			}
 
 			$roles = $role === self::All ? [] : $this->getRoleLine($role);
-			return $this->getEffectiveType($roles, $resources, $privilege) ?? self::Deny;
+			return $this->getEffectiveType($roles, $resources, $privilege)
+				?? ($this->getRuleType(self::All, self::All, self::All) ?: null);
 
 		} finally {
 			// restores previous values to keep the method re-entrant (assertions may call isAllowed() again)
@@ -607,6 +621,36 @@ class Permission implements Authorizator
 	public function getQueriedResource(): ?string
 	{
 		return $this->queriedResource;
+	}
+
+
+	/**
+	 * Allows the principal if any of their roles is allowed. Otherwise it forbids when an explicit deny rule
+	 * stopped some role, and abstains when only the default deny-all did, which must not override other voters.
+	 * Unlike isAllowed(), a role or resource the ACL does not know makes it abstain instead of throwing; only
+	 * the denials for all roles or all resources hold for them too.
+	 */
+	public function vote(Principal $principal, mixed $resource, ?string $privilege): Vote
+	{
+		$id = $resource instanceof Resource ? $resource->getResourceId() : $resource;
+		$known = true;
+		if ($id !== self::All && !(is_string($id) && $this->hasResource($id))) {
+			// subject only to the rules for all resources
+			[$id, $privilege, $known] = [self::All, $privilege ?? self::UnknownPrivilege, false];
+		}
+
+		$roles = array_filter($principal->getRoles(), $this->hasRole(...));
+		$denied = !$roles && $this->decide(self::All, $id, $privilege) === self::Deny;
+		foreach ($roles as $role) {
+			$result = $this->decide($role, $id, $privilege);
+			if ($result === self::Allow) {
+				return $known ? Vote::Allow : Vote::Abstain;
+			}
+
+			$denied = $denied || $result === self::Deny;
+		}
+
+		return $denied ? Vote::Forbid : Vote::Abstain;
 	}
 
 
@@ -673,7 +717,7 @@ class Permission implements Authorizator
 
 	/**
 	 * Finds the rules of the Roles, each searched on all the Resources, up to the first one that covers the whole
-	 * query.
+	 * query. The ultimate default rule is left out.
 	 * @param  list<?string>  $roles
 	 * @param  list<?string>  $resources
 	 * @return list<array{privilege: ?string, type: bool, level: int}>  level is the index of the Resource
@@ -695,7 +739,10 @@ class Permission implements Authorizator
 					}
 				}
 
-				$type ??= $this->getRuleType($resource, $role, self::All);
+				if ($role !== self::All || $resource !== self::All) {
+					$type ??= $this->getRuleType($resource, $role, self::All);
+				}
+
 				if ($type !== null) {
 					$res[] = ['privilege' => self::All, 'type' => $type, 'level' => $level];
 					return $res;

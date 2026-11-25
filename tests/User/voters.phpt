@@ -1,0 +1,255 @@
+<?php declare(strict_types=1);
+
+/**
+ * Test: Nette\Security\User authorization by voters.
+ */
+
+use Nette\Security\{MemoryStorage, Permission, Principal, SimpleIdentity, User, Vote, Voter};
+use Tester\Assert;
+
+require __DIR__ . '/../bootstrap.php';
+
+
+class Article
+{
+	public function __construct(
+		public ?int $authorId,
+	) {
+	}
+}
+
+
+class ArticleVoter implements Voter
+{
+	public function vote(Principal $principal, mixed $resource, ?string $privilege): Vote
+	{
+		return Vote::allowIf($resource instanceof Article && match ($privilege) {
+			'edit' => $principal->hasId($resource->authorId),
+			default => false,
+		});
+	}
+}
+
+
+class AdminVoter implements Voter
+{
+	public function vote(Principal $principal, mixed $resource, ?string $privilege): Vote
+	{
+		return Vote::allowIf($principal->isInRole('admin'));
+	}
+}
+
+
+class BannedVoter implements Voter
+{
+	public function vote(Principal $principal, mixed $resource, ?string $privilege): Vote
+	{
+		return $principal->isInRole('banned') ? Vote::Forbid : Vote::Abstain;
+	}
+}
+
+
+test('no voter', function () {
+	$user = new User(new Nette\Security\MemoryStorage);
+	Assert::exception(
+		fn() => $user->isAllowed('backend'),
+		Nette\InvalidStateException::class,
+		'No voter has been added. Register a service implementing Nette\Security\Voter, or call User::addVoter().',
+	);
+});
+
+
+test('the voter receives the principal, the resource and the privilege', function () {
+	$log = [];
+	$voter = new class ($log) implements Voter {
+		public function __construct(
+			private array &$log,
+		) {
+		}
+
+
+		public function vote(Principal $principal, mixed $resource, ?string $privilege): Vote
+		{
+			$this->log[] = [$principal->getRoles(), $resource, $privilege];
+			return Vote::Abstain;
+		}
+	};
+	$user = new User(new Nette\Security\MemoryStorage, null, $voter);
+
+	Assert::false($user->isAllowed());
+	Assert::false($user->isAllowed('backend', 'view'));
+	Assert::same([[['guest'], null, null], [['guest'], 'backend', 'view']], $log);
+});
+
+
+test('a voter allows', function () {
+	$article = new Article(authorId: 1);
+	$user = new User(new Nette\Security\MemoryStorage, null, new ArticleVoter);
+	$user->addVoter(new AdminVoter);
+
+	Assert::false($user->isAllowed($article, 'edit'));
+
+	$user->login(new SimpleIdentity(1));
+	Assert::true($user->isAllowed($article, 'edit'));
+	Assert::false($user->isAllowed($article, 'delete'));
+
+	$user->login(new SimpleIdentity(2, ['admin']));
+	Assert::true($user->isAllowed($article, 'edit'));
+	Assert::true($user->isAllowed($article, 'delete'));
+});
+
+
+test('a voter forbids whatever the others allow', function () {
+	$user = new User(new Nette\Security\MemoryStorage, null, new AdminVoter, new BannedVoter, new AdminVoter);
+
+	$user->login(new SimpleIdentity(1, ['admin']));
+	Assert::true($user->isAllowed('backend'));
+
+	$user->login(new SimpleIdentity(1, ['admin', 'banned']));
+	Assert::false($user->isAllowed('backend'));
+});
+
+
+test('a logged-out user is a guest', function () {
+	$article = new Article(authorId: 1);
+	$user = new User(new Nette\Security\MemoryStorage, null, new ArticleVoter);
+	$user->login(new SimpleIdentity(1));
+	$user->logout();
+
+	Assert::null($user->getPrincipal()->getIdentity());
+	Assert::same(['guest'], $user->getPrincipal()->getRoles());
+	Assert::false($user->isAllowed($article, 'edit'));
+});
+
+
+test('a principal for someone else than the current user', function () {
+	$article = new Article(authorId: 1);
+	$user = new User(new Nette\Security\MemoryStorage, null, new ArticleVoter, new AdminVoter);
+
+	Assert::true($user->createPrincipal(new SimpleIdentity(1))->isAllowed($article, 'edit'));
+	Assert::false($user->createPrincipal(new SimpleIdentity(2))->isAllowed($article, 'edit'));
+	Assert::true($user->createPrincipal(new SimpleIdentity(2, ['admin']))->isAllowed($article, 'edit'));
+	Assert::false($user->isLoggedIn());
+});
+
+
+test('a guest owns no record, not even one without an owner', function () {
+	$user = new User(new Nette\Security\MemoryStorage, null, new ArticleVoter);
+	Assert::false($user->isAllowed(new Article(authorId: null), 'edit'));
+
+	$user->login(new SimpleIdentity(1));
+	Assert::false($user->isAllowed(new Article(authorId: null), 'edit'));
+});
+
+
+test('a principal for someone else takes the identity as it is, null is a guest', function () {
+	$authenticator = new class implements Nette\Security\Authenticator, Nette\Security\IdentityHandler {
+		public function authenticate(string $username, string $password): Nette\Security\IIdentity
+		{
+			throw new LogicException;
+		}
+
+
+		public function sleepIdentity(Nette\Security\IIdentity $identity): Nette\Security\IIdentity
+		{
+			throw new LogicException;
+		}
+
+
+		public function wakeupIdentity(Nette\Security\IIdentity $identity): ?Nette\Security\IIdentity
+		{
+			throw new LogicException;
+		}
+	};
+	$user = new User(new Nette\Security\MemoryStorage, $authenticator, new ArticleVoter, new AdminVoter);
+	$user->guestRole = 'visitor';
+
+	$identity = new SimpleIdentity(1, ['member']);
+	$principal = $user->createPrincipal($identity);
+	Assert::same($identity, $principal->getIdentity());
+	Assert::same(['member'], $principal->getRoles());
+
+	$principal = $user->createPrincipal(null);
+	Assert::null($principal->getIdentity());
+	Assert::same(['visitor'], $principal->getRoles());
+	Assert::false($principal->isAllowed(new Article(authorId: null), 'edit'));
+	Assert::false($user->isLoggedIn());
+});
+
+
+test('the role-based authorizator is asked for each role', function () {
+	$authorizator = new class implements Nette\Security\Authorizator {
+		public function isAllowed(?string $role, mixed $resource, ?string $privilege): bool
+		{
+			return $role === 'editor' && $resource === 'backend';
+		}
+	};
+	$user = new User(new Nette\Security\MemoryStorage, null, new ArticleVoter, new BannedVoter);
+	@$user->setAuthorizator($authorizator); // @ deprecated
+
+	$user->login(new SimpleIdentity(1, ['member', 'editor']));
+	Assert::true($user->isAllowed('backend'));
+	Assert::true($user->isAllowed(new Article(authorId: 1), 'edit'));
+	Assert::false($user->isAllowed('frontend'));
+
+	$user->login(new SimpleIdentity(1, ['editor', 'banned']));
+	Assert::false($user->isAllowed('backend'));
+});
+
+
+test('the role-based authorizator is asked only about resource names', function () {
+	$authorizator = new class implements Nette\Security\Authorizator {
+		public array $log = [];
+
+
+		public function isAllowed(?string $role, ?string $resource, ?string $privilege): bool
+		{
+			$this->log[] = $resource;
+			return $resource === 'backend';
+		}
+	};
+	$resource = new class implements Nette\Security\Resource {
+		public function getResourceId(): string
+		{
+			return 'backend';
+		}
+	};
+	$user = new User(new Nette\Security\MemoryStorage, null, new ArticleVoter);
+	@$user->setAuthorizator($authorizator); // @ deprecated
+	$user->login(new SimpleIdentity(1, ['member']));
+
+	Assert::true($user->isAllowed(new Article(authorId: 1), 'edit'));
+	Assert::false($user->isAllowed(new Article(authorId: 2), 'edit'));
+	Assert::same([], $authorizator->log);
+
+	Assert::true($user->isAllowed($resource));
+	Assert::true($user->isAllowed('backend'));
+	Assert::false($user->isAllowed('frontend'));
+	Assert::false($user->isAllowed());
+	Assert::same(['backend', 'backend', 'frontend', null], $authorizator->log);
+});
+
+
+test('the authorizator replaces the ACL, other voters stay', function () {
+	$acl = new Permission;
+	$acl->addRole('guest');
+	$acl->addResource('article');
+	$acl->allow('guest', 'article');
+	$user = new User(new MemoryStorage, null, $acl, new class implements Voter {
+		public function vote(Principal $principal, mixed $resource, string|UnitEnum|null $privilege): Vote
+		{
+			return Vote::allowIf($resource === 'own');
+		}
+	});
+	Assert::true($user->isAllowed('article'));
+
+	@$user->setAuthorizator(new class implements Nette\Security\Authorizator { // @ deprecated
+		public function isAllowed(?string $role, ?string $resource, ?string $privilege): bool
+		{
+			return $resource === 'perex';
+		}
+	});
+	Assert::false($user->isAllowed('article'));
+	Assert::true($user->isAllowed('perex'));
+	Assert::true($user->isAllowed('own'));
+});

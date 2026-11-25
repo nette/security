@@ -4,7 +4,7 @@
  * Test: Nette\Security\Permission A rule of a role takes precedence over the rules it inherits.
  */
 
-use Nette\Security\Permission;
+use Nette\Security\{Permission, Principal, Vote};
 use Tester\Assert;
 
 require __DIR__ . '/../bootstrap.php';
@@ -28,6 +28,7 @@ test('a deny on all resources overrides an inherited allow on a particular one',
 	$acl->deny('admin');
 	Assert::false($acl->isAllowed('admin', 'article', 'add'));
 	Assert::true($acl->isAllowed('client', 'article', 'add'));
+	Assert::same(Vote::Forbid, $acl->vote(new Principal(null, ['admin']), 'article', 'add'));
 });
 
 

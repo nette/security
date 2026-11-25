@@ -10,7 +10,7 @@ namespace Nette\Bridges\SecurityDI;
 use Nette;
 use Nette\Schema\Expect;
 use Tracy;
-use function is_array;
+use function count, is_array;
 
 
 /**
@@ -33,6 +33,10 @@ use function is_array;
  */
 class SecurityExtension extends Nette\DI\CompilerExtension
 {
+	/** @var array<string, Nette\DI\Definitions\Definition>  those the user asks */
+	private array $voters = [];
+
+
 	public function __construct(
 		private readonly bool $debugMode = false,
 	) {
@@ -123,7 +127,6 @@ class SecurityExtension extends Nette\DI\CompilerExtension
 
 		if ($config->roles || $config->resources || $config->rules->allow || $config->rules->deny) {
 			$authorizator = $builder->addDefinition($this->prefix('authorizator'))
-				->setType(Nette\Security\Authorizator::class)
 				->setFactory(Nette\Security\Permission::class);
 
 			foreach ($config->roles as $role => $parents) {
@@ -146,16 +149,72 @@ class SecurityExtension extends Nette\DI\CompilerExtension
 	public function beforeCompile(): void
 	{
 		$builder = $this->getContainerBuilder();
+		$user = $builder->getDefinition($this->prefix('user'));
+		assert($user instanceof Nette\DI\Definitions\ServiceDefinition);
+
+		$authorizators = array_filter($builder->findByType(Nette\Security\Authorizator::class), self::isAutowiredAsAuthorizator(...));
+		$this->voters = $this->findVoters();
+		$setup = $user->getSetup(); // comes after the voters, as setAuthorizator() in it replaces the ACL
+		$user->setSetup([]);
+		foreach ($this->voters as $name => $voter) {
+			$user->addSetup('addVoter', [new Nette\DI\Definitions\Reference($name)]);
+		}
+
+		// a role-based authorizator of the application, until it becomes a voter
+		$legacy = array_diff_key($authorizators, $this->voters);
+		if ($legacy && count($authorizators) > 1) {
+			throw new Nette\DI\InvalidConfigurationException('Multiple services implement Nette\Security\Authorizator: ' . implode(', ', array_keys($authorizators)) . '. Turn them into voters.');
+		} elseif ($legacy) {
+			$name = array_key_first($legacy);
+			trigger_error(
+				"Service '$name' ({$legacy[$name]->getType()}) implements Nette\\Security\\Authorizator, turn it into a voter implementing Nette\\Security\\Voter.",
+				E_USER_DEPRECATED,
+			);
+			$user->addSetup('setAuthorizator', [new Nette\DI\Definitions\Reference($name)]);
+		}
+
+		$user->setSetup([...$user->getSetup(), ...$setup]);
 
 		if (
 			$this->debugMode
 			&& ($this->config->debugger ?? $builder->getByType(Tracy\Bar::class))
 		) {
-			$definition = $builder->getDefinition($this->prefix('user'));
-			assert($definition instanceof Nette\DI\Definitions\ServiceDefinition);
-			$definition->addSetup('@Tracy\Bar::addPanel', [
+			$user->addSetup('@Tracy\Bar::addPanel', [
 				new Nette\DI\Definitions\Statement(Nette\Bridges\SecurityTracy\UserPanel::class),
 			]);
 		}
+	}
+
+
+	public function afterCompile(Nette\PhpGenerator\ClassType $class): void
+	{
+		foreach (array_diff_key($this->findVoters(), $this->voters) as $name => $voter) {
+			throw new Nette\InvalidStateException(
+				"Voter '$name' ({$voter->getType()}) was registered after the voters had been collected for the user. Its extension must register it in loadConfiguration().",
+			);
+		}
+	}
+
+
+	/**
+	 * Finds the services deciding on authorization, except for an ACL the application uses on its own.
+	 * @return array<string, Nette\DI\Definitions\Definition>
+	 */
+	private function findVoters(): array
+	{
+		return array_filter(
+			$this->getContainerBuilder()->findByType(Nette\Security\Voter::class),
+			fn(Nette\DI\Definitions\Definition $voter): bool => self::isAutowiredAsAuthorizator($voter)
+				|| !is_a((string) $voter->getType(), Nette\Security\Permission::class, allow_string: true),
+		);
+	}
+
+
+	private static function isAutowiredAsAuthorizator(Nette\DI\Definitions\Definition $definition): bool
+	{
+		$autowired = $definition->getAutowired();
+		return is_array($autowired)
+			? in_array(Nette\Security\Authorizator::class, $autowired, true)
+			: $autowired;
 	}
 }

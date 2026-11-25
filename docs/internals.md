@@ -96,7 +96,8 @@ A rule may carry an `assert` callback. In `getRuleType()`:
 - Assertions receive the role and resource **of the matching rule**, which under
   inheritance are ancestors of the queried ones; `getQueriedRole()` /
   `getQueriedResource()` return the names that were queried. Both are strings
-  only.
+  only: deciding by the data of a user or an entity is a voter's job, not an
+  assertion's.
 - `isAllowed()` stores the queried role/resource in object state and **saves and
   restores the previous values in a `finally`**. The method is therefore
   re-entrant (an assertion may call `isAllowed()` again and the outer queried
@@ -105,7 +106,7 @@ A rule may carry an `assert` callback. In `getRuleType()`:
 
 ## User: the identity belongs only to a logged-in user
 
-`User` is a thin facade over `UserStorage` + an `Authenticator`/`Authorizator`.
+`User` is a thin facade over `UserStorage` + an `Authenticator` and voters.
 The few non-obvious invariants:
 
 - **`isLoggedIn()`, `getIdentity() !== null` and `getId() !== null` are one
@@ -114,10 +115,15 @@ The few non-obvious invariants:
   `getExpiredId()` tells whose it is, never passes for the user's. Handlers of
   `$onLoggedOut` are the one exception: they still read the identity being logged
   out, while the role already is that of a guest.
-- **Effective roles** (`getRoles()`). Logged in → the identity's roles (or
-  `authenticatedRole`); **not** logged in → `[guestRole]`. So
-  `isInRole()`/`isAllowed()` need no prior `isLoggedIn()` check.
-- **Roles read from an identity must be strings** (`User::getIdentityRoles()`). A `Role`
+- **Effective roles.** Logged in → the identity's roles; **not** logged in →
+  `[guestRole]`. The rule lives only in `createPrincipal()`; the final `getRoles()`
+  and `isInRole()` read the principal. So `isInRole()`/`isAllowed()` need no prior
+  `isLoggedIn()` check.
+- **A visitor has no identity of any kind.** An application that keeps data about
+  one, such as the permissions of the group of guests, gives them to its voters
+  through their constructor.
+- **Roles read from an identity must be strings** (`User::getIdentityRoles()`,
+  for the logged-in and a `createPrincipal()` identity). A `Role`
   object throws `InvalidStateException` instead of flowing on, because the
   `list<string>` of `IIdentity::getRoles()` is only phpDoc; the rest of the core
   relies on it.
@@ -142,14 +148,78 @@ The few non-obvious invariants:
   `refreshStorage()` discards it by hand, and so does `setAuthenticator()`,
   as an identity loaded earlier has not passed the `wakeupIdentity()` of the new
   authenticator.
-- **A visitor has no identity of any kind.** An application that keeps data about
-  one, such as the permissions of the group of guests, reads them from where it
-  has them.
-- **`User::isAllowed()` is a disjunction over effective roles**: the user
-  is allowed if **any single** of their roles is allowed — a deny resolved for
-  one role never vetoes another role's allow. Single-role resolution lives in
-  `Permission`; the multi-role OR lives only here. This is the opposite polarity
-  of the deny-veto inside a whole-resource query, which applies per role.
+
+## Voters decide about a `Principal`, never about the `User`
+
+- **`User::isAllowed()` is `getPrincipal()->isAllowed()`,** and so are
+  `getRoles()` and `isInRole()`. The principal is an **immutable snapshot** of the
+  one being decided about. It answers the same questions as `User`, yet it is not a
+  copy of it: it may stand for somebody who does not sit at the browser, needs no
+  storage in a test, and offers a voter no `login()` or `logout()`. Don't hand
+  voters the `User`. The principal is created anew for every question and never
+  cached, a cached one would outlive the next login.
+- **Ownership is `Principal::hasId($id)`, and there is deliberately no `getId()`**:
+  `$resource->authorId === $principal->getId()` would be `null === null` for a
+  guest and a record without an owner. `hasId()` is false for a guest whatever
+  it is given, and compares strictly, so an ID of another type (`'1'` against
+  `1`) does not match. `User` has no `hasId()` on purpose: ownership is the
+  business of a voter, a presenter asks `isAllowed($article, 'edit')`.
+- **`createPrincipal(?IIdentity)` is the primitive, `getPrincipal()` is
+  `createPrincipal()` of the effective identity.** It decides about someone else
+  (CLI, queues, notifications; `null` asks about a visitor) with the same voters
+  and the same role rule, and takes the identity **as it is**, like
+  `login(IIdentity)`: no `IdentityHandler` hook is called, because
+  `wakeupIdentity()` belongs to the current request and may have side effects.
+  Such an identity usually comes fresh from the database, so it is not stale; a
+  ban that must hold everywhere is a voter returning `Vote::Forbid`, as
+  `wakeupIdentity()` covers only the session. The method is `final`, so an
+  optional parameter can be added later without a BC break.
+- **`Principal::isAllowed()` is the only place combining votes**, by one fixed
+  rule: a single `Vote::Forbid` wins, otherwise a single `Vote::Allow` suffices,
+  otherwise not allowed (also when every voter abstains). The order of voters
+  does not change the result: an allow never ends the loop, as a later voter
+  may forbid, and the first forbid ends it, so voters after it are not asked. A voter
+  that merely does not allow must **abstain, never forbid**; `Vote::allowIf()` is
+  the form for that, so a forbid is always written on purpose. Voters delegate
+  through `$principal->isAllowed()`, which is why the principal carries the
+  voters: injecting the user or an engine would make a DI cycle. With no voter,
+  it throws rather than denying silently.
+- **`Permission` is one of the voters; an explicit deny forbids, the default
+  deny-all abstains.** Its `vote()` allows if any of the principal's roles is
+  allowed (so a deny resolved for one role never vetoes another role's allow
+  within the ACL, the opposite polarity of the deny-veto inside a whole-resource
+  query, which applies per role). Otherwise it returns `Vote::Forbid` when an
+  explicit deny rule stopped some role, and `Vote::Abstain` when only the default
+  rule did: a forbidding default would override every other voter. A principal
+  without any role the ACL knows is asked about as "all roles", but only for a
+  denial: `deny(null, 'article')` must hold for everybody, while `allow(null, …)`
+  is a permission for the roles of the ACL, as in 3.x. The default
+  rule is the one cell all resources × all roles × all privileges, so a
+  `deny()` with no arguments, which writes that cell, abstains as well, and so
+  does a failed assertion on it that inverts it to a deny. `Permission::decide()`
+  tells the two apart by returning `null` for the default deny; `isAllowed()`
+  maps that to `false`. `isAllowed()` is `final`: `vote()` does not call it, so
+  an override would be bypassed by `User::isAllowed()`. Unlike its
+  role-based `isAllowed()` it is **lenient**: a role or resource the ACL does not
+  know (an object that is not a `Resource`, a class name, a role used only by
+  other voters) makes it abstain instead of throwing. So a rule on `'article'`
+  does not apply to an `Article` entity unless the entity implements `Resource`.
+  Only the denials for all resources do: `deny('banned')` must hold for an object
+  too, or any other voter would lift it. An `Allow` for all resources never reaches
+  beyond those the ACL knows. Asked without a privilege, an unknown resource is
+  subject only to the denial of all of them; one of `delete` says nothing about it.
+  An assertion of such a rule learns `null` from `getQueriedResource()`.
+- The deprecated `setAuthorizator()` keeps the old per-role path with its strict
+  exceptions, wrapped by `User` into a voter that allows or abstains. It replaces
+  the `Permission` among the voters: the authorizator may be a stricter layer over
+  that very ACL, whose `Allow` would otherwise bypass it. The
+  wrapper asks the authorizator only about a name or `null`: a `Resource` is
+  reduced to its name, any other object makes it abstain, as the
+  `?string $resource` of the interface would throw a `TypeError`.
+  `SecurityExtension` hands every service implementing `Voter` to `addVoter()`,
+  except for a `Permission` that is not autowired as `Authorizator`, for the same
+  reason, and an autowired `Authorizator` that is not a voter to `setAuthorizator()`,
+  with a deprecation at compile time naming the service.
 
 ## Storages: session and cookie are not interchangeable
 
@@ -209,9 +279,10 @@ logoutReason]`; everything else differs between the two implementations:
 |---|---|
 | Rule constants, `?bool` typing | `Authorizator`, `Permission::getRuleType` |
 | ACL state shape | `Permission::$rules`, `getRules` |
-| Resolution order (resource × role × privilege) | `Permission::isAllowed`, `getRoleLine`, `findRules` |
+| Resolution order (resource × role × privilege) | `Permission::decide`, `getEffectiveType`, `getRoleLine`, `findRules` |
 | Assertions, queried role/resource | `Permission::getRuleType`, `getQueriedRole`/`getQueriedResource` |
-| Effective roles, login state, multi-role OR | `User::getRoles`, `isInRole`, `isAllowed` |
+| Effective roles, login state | `User::createPrincipal`, `getPrincipal` |
+| Voters, the principal, combining votes, the ACL as a voter | `Voter`, `Vote`, `Principal::isAllowed`, `User::getPrincipal`, `Permission::vote`, `SecurityExtension::beforeCompile` |
 | Identity lifecycle, veto, seams | `User::loadStoredData`, `login`/`logout`, `IdentityHandler` |
 | Sliding expiration, fixation defence, namespaces | `SessionStorage` |
 | Token-only persistence | `CookieStorage`, `TokenIdentity` |
