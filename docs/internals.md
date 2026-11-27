@@ -157,7 +157,9 @@ The few non-obvious invariants:
   copy of it: it may stand for somebody who does not sit at the browser, needs no
   storage in a test, and offers a voter no `login()` or `logout()`. Don't hand
   voters the `User`. The principal is created anew for every question and never
-  cached, a cached one would outlive the next login.
+  cached, a cached one would outlive the next login. `isLoggedIn()` is exactly
+  `getIdentity() !== null`, so it is also true for a principal of someone else from
+  `createPrincipal()`.
 - **Ownership is `Principal::hasId($id)`, and there is deliberately no `getId()`**:
   `$resource->authorId === $principal->getId()` would be `null === null` for a
   guest and a record without an owner. `hasId()` is false for a guest whatever

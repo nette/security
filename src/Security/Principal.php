@@ -36,6 +36,15 @@ final readonly class Principal
 
 
 	/**
+	 * Checks whether this is a logged-in user, or an identity given to User::createPrincipal().
+	 */
+	public function isLoggedIn(): bool
+	{
+		return $this->identity !== null;
+	}
+
+
+	/**
 	 * Checks whether this is the logged-in user with the given ID, so a guest never matches a missing one.
 	 */
 	public function hasId(string|int|null $id): bool

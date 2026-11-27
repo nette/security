@@ -40,6 +40,7 @@ class CommentVoter implements Voter
 test('a guest', function () {
 	$principal = new Principal(null, ['guest']);
 	Assert::null($principal->getIdentity());
+	Assert::false($principal->isLoggedIn());
 	Assert::false($principal->hasId(null));
 	Assert::same(['guest'], $principal->getRoles());
 	Assert::true($principal->isInRole('guest'));
@@ -51,6 +52,7 @@ test('a logged-in user', function () {
 	$identity = new SimpleIdentity(1, ['admin']);
 	$principal = new Principal($identity, ['admin']);
 	Assert::same($identity, $principal->getIdentity());
+	Assert::true($principal->isLoggedIn());
 	Assert::true($principal->hasId(1));
 	Assert::false($principal->hasId('1'));
 	Assert::false($principal->hasId(null));

@@ -58,7 +58,7 @@ composer phpstan
   stand for someone else and offers a voter no `logout()`. It is created anew for every
   question, never cached. Ownership is `Principal::hasId()` in a voter (false for a
   guest), never a comparison with an ID; `createPrincipal()` takes an identity as it is
-  and calls no hook (`getPrincipal()` is built on it).
+  and calls no hook (`getPrincipal()` is built on it). `isLoggedIn()` is `identity !== null`.
   `Principal::isAllowed()` combines the votes: one `Vote::Forbid`
   wins, else one `Vote::Allow` suffices, else not allowed. A voter that does not
   allow abstains (`Vote::allowIf()`); forbidding is always deliberate. `Permission`
