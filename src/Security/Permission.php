@@ -629,14 +629,21 @@ class Permission implements Authorizator, Voter
 	 * stopped some role, and abstains when only the default deny-all did, which must not override other voters.
 	 * Unlike isAllowed(), a role or resource the ACL does not know makes it abstain instead of throwing; only
 	 * the denials for all roles or all resources hold for them too.
+	 * A privilege given as a case of a string-backed enum is its value; any other case makes it abstain, unless
+	 * all privileges are denied.
 	 */
-	public function vote(Principal $principal, mixed $resource, ?string $privilege): Vote
+	public function vote(Principal $principal, mixed $resource, string|\UnitEnum|null $privilege): Vote
 	{
 		$id = $resource instanceof Resource ? $resource->getResourceId() : $resource;
+		$privilege = $privilege instanceof \BackedEnum ? $privilege->value : $privilege;
 		$known = true;
 		if ($id !== self::All && !(is_string($id) && $this->hasResource($id))) {
 			// subject only to the rules for all resources
 			[$id, $privilege, $known] = [self::All, $privilege ?? self::UnknownPrivilege, false];
+		}
+
+		if ($privilege !== self::All && !is_string($privilege)) {
+			[$privilege, $known] = [self::UnknownPrivilege, false];
 		}
 
 		$roles = array_filter($principal->getRoles(), $this->hasRole(...));
