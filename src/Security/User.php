@@ -9,7 +9,7 @@ namespace Nette\Security;
 
 use Nette;
 use Nette\Utils\Arrays;
-use function func_get_args, is_string, sprintf;
+use function func_get_args, is_string;
 
 
 /**
@@ -333,29 +333,7 @@ class User
 	 */
 	final public function createPrincipal(?IIdentity $identity): Principal
 	{
-		$roles = $identity ? $this->getIdentityRoles($identity) : [$this->guestRole];
-		return new Principal($identity, $roles, $this->getVoters());
-	}
-
-
-	/**
-	 * Returns the roles of the identity, which must be names.
-	 * @return list<string>
-	 */
-	private function getIdentityRoles(IIdentity $identity): array
-	{
-		$roles = $identity->getRoles();
-		foreach ($roles as $role) {
-			if (!is_string($role)) {
-				throw new Nette\InvalidStateException(sprintf(
-					'Roles of %s must be names, %s given. Role objects are no longer supported.',
-					$identity::class,
-					get_debug_type($role),
-				));
-			}
-		}
-
-		return $roles;
+		return new Principal($identity, $identity ? null : [$this->guestRole], $this->getVoters());
 	}
 
 

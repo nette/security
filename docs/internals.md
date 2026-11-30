@@ -122,8 +122,8 @@ The few non-obvious invariants:
 - **A visitor has no identity of any kind.** An application that keeps data about
   one, such as the permissions of the group of guests, gives them to its voters
   through their constructor.
-- **Roles read from an identity must be strings** (`User::getIdentityRoles()`,
-  for the logged-in and a `createPrincipal()` identity). A `Role`
+- **Roles read from an identity must be strings** (`Principal::getIdentityRoles()`,
+  for the logged-in, the guest and a `createPrincipal()` identity). A `Role`
   object throws `InvalidStateException` instead of flowing on, because the
   `list<string>` of `IIdentity::getRoles()` is only phpDoc; the rest of the core
   relies on it.

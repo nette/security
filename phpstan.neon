@@ -21,4 +21,4 @@ parameters:
 		-   # runtime guard of the IIdentity::getRoles() contract, which PHP does not enforce: an identity may still return Role objects
 			identifier: function.alreadyNarrowedType
 			count: 1
-			path: src/Security/User.php
+			path: src/Security/Principal.php

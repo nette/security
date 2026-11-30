@@ -8,6 +8,7 @@
 namespace Nette\Security;
 
 use Nette;
+use function is_string, sprintf;
 
 
 /**
@@ -16,13 +17,45 @@ use Nette;
  */
 final readonly class Principal
 {
+	private string|int|null $id;
+
+	/** @var list<string> */
+	private array $roles;
+
+
+	/**
+	 * Without roles, those of the identity are used, or 'guest' when there is none.
+	 * @param  ?list<string>  $roles
+	 */
 	public function __construct(
 		private ?IIdentity $identity,
-		/** @var list<string> */
-		private array $roles,
+		?array $roles = null,
 		/** @var list<Voter> */
 		private array $voters = [],
 	) {
+		$this->id = $identity?->getId();
+		$this->roles = $roles ?? ($identity ? self::getIdentityRoles($identity) : ['guest']);
+	}
+
+
+	/**
+	 * Returns the roles of the identity, which must be names, as the identity may be stored in the session.
+	 * @return list<string>
+	 */
+	private static function getIdentityRoles(IIdentity $identity): array
+	{
+		$roles = $identity->getRoles();
+		foreach ($roles as $role) {
+			if (!is_string($role)) {
+				throw new Nette\InvalidStateException(sprintf(
+					'Roles of %s must be names, %s given. Role objects are no longer supported.',
+					$identity::class,
+					get_debug_type($role),
+				));
+			}
+		}
+
+		return $roles;
 	}
 
 
@@ -49,7 +82,7 @@ final readonly class Principal
 	 */
 	public function hasId(string|int|null $id): bool
 	{
-		return $this->identity !== null && $this->identity->getId() === $id;
+		return $this->id !== null && $this->id === $id;
 	}
 
 
