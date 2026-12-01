@@ -157,6 +157,10 @@ class SecurityExtension extends Nette\DI\CompilerExtension
 		$setup = $user->getSetup(); // comes after the voters, as setAuthorizator() in it replaces the ACL
 		$user->setSetup([]);
 		foreach ($this->voters as $name => $voter) {
+			if ($voter instanceof Nette\DI\Definitions\ServiceDefinition) {
+				self::makeLazy($voter); // created on the first vote, so it may depend on the User
+			}
+
 			$user->addSetup('addVoter', [new Nette\DI\Definitions\Reference($name)]);
 		}
 
@@ -216,5 +220,18 @@ class SecurityExtension extends Nette\DI\CompilerExtension
 		return is_array($autowired)
 			? in_array(Nette\Security\Authorizator::class, $autowired, true)
 			: $autowired;
+	}
+
+
+	/** Makes the service lazy unless its configuration decides; nette/di 4 sets it through methods, 3.2 through a property. */
+	private static function makeLazy(Nette\DI\Definitions\ServiceDefinition $definition): void
+	{
+		if (method_exists($definition, 'isLazy')) {
+			if ($definition->isLazy() === null) {
+				$definition->lazy();
+			}
+		} else {
+			$definition->lazy ??= true;
+		}
 	}
 }
