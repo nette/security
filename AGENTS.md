@@ -24,7 +24,7 @@ is extended at release time from the git history.
 
 Nette Security provides authentication (login/logout via pluggable
 `Authenticator`s), authorization (role-based ACL via `Permission`), and identity
-persistence (`UserStorage`: session or cookie). Standalone library. Developers
+persistence (`UserStorage`: session, cookie or memory). Standalone library. Developers
 **implement the interfaces, never extend the concrete classes**.
 
 - **PHP Version**: 8.4 - 8.6

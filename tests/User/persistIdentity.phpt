@@ -8,11 +8,10 @@ use Nette\Security\{Authenticator, IdentityHandler, IIdentity, SimpleIdentity, U
 use Tester\Assert;
 
 require __DIR__ . '/../bootstrap.php';
-require __DIR__ . '/MockUserStorage.php';
 
 
 test('identity is discarded on logout', function () {
-	$storage = new MockUserStorage;
+	$storage = new Nette\Security\MemoryStorage;
 	$user = new User($storage);
 	$user->login(new SimpleIdentity('John Doe', 'admin'));
 
@@ -21,12 +20,12 @@ test('identity is discarded on logout', function () {
 	Assert::false($user->isLoggedIn());
 	Assert::null($user->getIdentity());
 	Assert::null($user->getId());
-	Assert::same([false, null, null], $storage->getState());
+	Assert::same([false, null, User::LogoutManual], $storage->getState());
 });
 
 
 test('handlers of $onLoggedOut still get the identity, but not its rights', function () {
-	$user = new User(new MockUserStorage);
+	$user = new User(new Nette\Security\MemoryStorage);
 	$user->onLoggedOut[] = function (User $user) use (&$seen) {
 		$seen = [$user->getId(), $user->isLoggedIn(), $user->getRoles()];
 	};
@@ -38,7 +37,7 @@ test('handlers of $onLoggedOut still get the identity, but not its rights', func
 
 
 test('identity stored without authentication is ignored', function () {
-	$storage = new MockUserStorage;
+	$storage = new Nette\Security\MemoryStorage;
 	$storage->saveAuthentication(new SimpleIdentity('John Doe', 'admin'));
 	$storage->clearAuthentication(clearIdentity: false);
 	$user = new User($storage);
@@ -53,30 +52,21 @@ test('identity stored without authentication is ignored', function () {
 
 
 test('logout of a guest does not touch the storage', function () {
-	$storage = new class extends MockUserStorage {
-		public int $cleared = 0;
-
-
-		public function clearAuthentication(bool $clearIdentity): void
-		{
-			$this->cleared++;
-			parent::clearAuthentication($clearIdentity);
-		}
-	};
+	$storage = new Nette\Security\MemoryStorage;
 	$user = new User($storage);
 	$user->logout();
-	Assert::same(0, $storage->cleared);
+	Assert::same([false, null, null], $storage->getState());
 	Assert::null($user->getLogoutReason());
 
 	$user->login(new SimpleIdentity('John Doe'));
 	$user->logout();
-	Assert::same(1, $storage->cleared);
+	Assert::same([false, null, User::LogoutManual], $storage->getState());
 	Assert::same(User::LogoutManual, $user->getLogoutReason());
 });
 
 
 test('identity cannot be kept', function () {
-	$user = new User(new MockUserStorage);
+	$user = new User(new Nette\Security\MemoryStorage);
 	$user->login(new SimpleIdentity('John Doe'));
 	Assert::error(
 		fn() => $user->logout(clearIdentity: false),
@@ -88,7 +78,7 @@ test('identity cannot be kept', function () {
 
 
 test('failed login logs out the previous user', function () {
-	$user = new User(new MockUserStorage, new Nette\Security\SimpleAuthenticator(['john' => 'xxx']));
+	$user = new User(new Nette\Security\MemoryStorage, new Nette\Security\SimpleAuthenticator(['john' => 'xxx']));
 	$user->onLoggedOut[] = function () use (&$count) { $count++; };
 	$user->login('john', 'xxx');
 	Assert::null($user->getLogoutReason());
@@ -123,7 +113,7 @@ test('failed login leaves no identity', function () {
 			return $identity;
 		}
 	};
-	$user = new User(new MockUserStorage, $handler);
+	$user = new User(new Nette\Security\MemoryStorage, $handler);
 	Assert::exception(fn() => $user->login('john', 'xxx'), RuntimeException::class);
 	Assert::false($user->isLoggedIn());
 	Assert::null($user->getIdentity());
@@ -131,7 +121,7 @@ test('failed login leaves no identity', function () {
 
 
 test('failed handler of $onLoggedOut leaves no identity', function () {
-	$user = new User(new MockUserStorage);
+	$user = new User(new Nette\Security\MemoryStorage);
 	$user->onLoggedOut[] = fn() => throw new RuntimeException;
 	$user->login(new SimpleIdentity('John Doe'));
 	Assert::exception(fn() => $user->logout(), RuntimeException::class);
@@ -141,7 +131,7 @@ test('failed handler of $onLoggedOut leaves no identity', function () {
 
 
 test('handler of $onLoggedOut may log in somebody else', function () {
-	$user = new User(new MockUserStorage);
+	$user = new User(new Nette\Security\MemoryStorage);
 	$user->onLoggedOut[] = fn(User $user) => $user->login(new SimpleIdentity('Jack'));
 	$user->login(new SimpleIdentity('John Doe'));
 	$user->logout();

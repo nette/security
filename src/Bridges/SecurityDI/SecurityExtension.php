@@ -22,7 +22,7 @@ use function is_array;
  *     resources: array<string, string|null>,
  *     rules: object{allow: list<string|list<string|list<string>|null>>, deny: list<string|list<string|list<string>|null>>},
  *     authentication: object{
- *         storage: 'session'|'cookie',
+ *         storage: 'session'|'cookie'|'memory',
  *         expiration: string|null,
  *         persistIdentity: false,
  *         cookieName: string|null,
@@ -61,7 +61,7 @@ class SecurityExtension extends Nette\DI\CompilerExtension
 				'deny' => Expect::listOf($rule),
 			]),
 			'authentication' => Expect::structure([
-				'storage' => Expect::anyOf('session', 'cookie')->default('session'),
+				'storage' => Expect::anyOf('session', 'cookie', 'memory')->default('session'),
 				'expiration' => Expect::string()->dynamic(),
 				'persistIdentity' => Expect::bool(false)->assert(
 					fn(bool $value) => !$value,
@@ -89,6 +89,7 @@ class SecurityExtension extends Nette\DI\CompilerExtension
 			->setFactory([
 				'session' => Nette\Bridges\SecurityHttp\SessionStorage::class,
 				'cookie' => Nette\Bridges\SecurityHttp\CookieStorage::class,
+				'memory' => Nette\Security\MemoryStorage::class,
 			][$auth->storage]);
 
 		if ($auth->storage === 'cookie') {
