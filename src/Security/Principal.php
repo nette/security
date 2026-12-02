@@ -25,6 +25,7 @@ final readonly class Principal
 
 	/**
 	 * Without roles, those of the identity are used, or 'guest' when there is none.
+	 * The observer is told every decision with the votes cast, as the Tracy panel shows them.
 	 * @param  ?array<string|\BackedEnum>  $roles
 	 */
 	public function __construct(
@@ -32,6 +33,8 @@ final readonly class Principal
 		?array $roles = null,
 		/** @var list<Voter> */
 		private array $voters = [],
+		/** @var ?\Closure(self, mixed, string|\UnitEnum|null, list<array{Voter, Vote}>, bool): void */
+		private ?\Closure $observer = null,
 	) {
 		$this->id = $identity?->getId();
 		$this->roles = Helpers::getRoleNames($roles ?? ($identity ? self::getIdentityRoles($identity) : ['guest']));
@@ -117,13 +120,20 @@ final readonly class Principal
 		}
 
 		$allowed = false;
+		$votes = [];
 		foreach ($this->voters as $voter) {
 			$vote = $voter->vote($this, $resource, $privilege);
+			$votes[] = [$voter, $vote];
 			if ($vote === Vote::Forbid) {
-				return false;
+				$allowed = false;
+				break;
 			}
 
 			$allowed = $allowed || $vote === Vote::Allow;
+		}
+
+		if ($this->observer) {
+			($this->observer)($this, $resource, $privilege, $votes, $allowed);
 		}
 
 		return $allowed;

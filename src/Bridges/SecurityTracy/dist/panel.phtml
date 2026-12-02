@@ -1,22 +1,63 @@
 <?php declare(strict_types=1);
 
+/** @var string|bool $status */
 /** @var Nette\Security\User $user */
+/** @var array<array{principal:string,resource:string,privilege:string,votes:string,allowed:bool,count:int}> $decisions */
 echo '<h1>';
-if ($user->isLoggedIn()) /* pos 2:5 */ {
+if ($status === '?') /* pos 4:5 */ {
+	echo 'Session is closed';
+} elseif ($status) /* pos 4:42 */ {
 	echo 'Logged in';
-} else /* pos 2:38 */ {
+} else /* pos 4:67 */ {
 	echo 'Unlogged';
 }
+
 echo '</h1>
 
 <div class="tracy-inner nette-UserPanel">
 ';
-if ($user->getIdentity()) /* pos 5:2 */ {
-	echo '	';
-	echo Tracy\Dumper::toHtml($user->getIdentity(), [Tracy\Dumper::LIVE => true]) /* pos 6:3 */;
-	echo "\n";
-} else /* pos 7:2 */ {
-	echo '	<p>no identity</p>
+if ($status !== '?') /* pos 7:2 */ {
+	if ($user->getIdentity()) /* pos 8:3 */ {
+		echo '	';
+		echo Tracy\Dumper::toHtml($user->getIdentity(), [Tracy\Dumper::LIVE => true]) /* pos 9:4 */;
+		echo "\n";
+	} else /* pos 10:3 */ {
+		echo '	<p>no identity</p>
+';
+	}
+}
+echo "\n";
+if ($decisions) /* pos 15:2 */ {
+	echo '	<h2>Authorization</h2>
+	<table class="tracy-sortable">
+		<tr><th>Resource</th><th>Privilege</th><th>Result</th><th>Votes</th><th>Principal</th><th>Count</th></tr>
+';
+	foreach ($decisions as $decision) /* pos 19:8 */ {
+		echo '		<tr>
+			<td>';
+		echo Tracy\Helpers::escapeHtml($decision['resource']) /* pos 20:9 */;
+		echo '</td>
+			<td>';
+		echo Tracy\Helpers::escapeHtml($decision['privilege']) /* pos 21:9 */;
+		echo '</td>
+			<td>';
+		echo Tracy\Helpers::escapeHtml($decision['allowed'] ? 'allowed' : 'not allowed') /* pos 22:9 */;
+		echo '</td>
+			<td>';
+		echo Tracy\Helpers::escapeHtml($decision['votes']) /* pos 23:9 */;
+		echo '</td>
+			<td>';
+		echo Tracy\Helpers::escapeHtml($decision['principal']) /* pos 24:9 */;
+		echo '</td>
+			<td>';
+		echo Tracy\Helpers::escapeHtml($decision['count']) /* pos 25:9 */;
+		echo '</td>
+		</tr>
+';
+
+	}
+
+	echo '	</table>
 ';
 }
 echo '</div>

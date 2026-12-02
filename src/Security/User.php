@@ -49,6 +49,12 @@ class User
 	/** @var array<callable(static): void>  Occurs when the user is logged out */
 	public array $onLoggedOut = [];
 
+	/**
+	 * Occurs when access is decided, with the votes cast
+	 * @var array<callable(Principal, mixed, string|\UnitEnum|null, list<array{Voter, Vote}>, bool): void>
+	 */
+	public array $onDecided = [];
+
 	private ?IIdentity $identity = null;
 
 	/** namespace of the storage the state was read from, null when it has not been read */
@@ -334,7 +340,25 @@ class User
 	 */
 	final public function createPrincipal(?IIdentity $identity): Principal
 	{
-		return new Principal($identity, $identity ? null : [$this->guestRole], $this->getVoters());
+		return new Principal(
+			$identity,
+			$identity ? null : [$this->guestRole],
+			$this->getVoters(),
+			$this->onDecided ? $this->reportDecision(...) : null,
+		);
+	}
+
+
+	/** @param  list<array{Voter, Vote}>  $votes */
+	private function reportDecision(
+		Principal $principal,
+		mixed $resource,
+		string|\UnitEnum|null $privilege,
+		array $votes,
+		bool $allowed,
+	): void
+	{
+		Arrays::invoke($this->onDecided, $principal, $resource, $privilege, $votes, $allowed);
 	}
 
 
