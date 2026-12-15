@@ -15,7 +15,6 @@ use function is_array;
 
 /**
  * Security extension for Nette DI.
- *
  * @property object{
  *     debugger: bool|null,
  *     users: array<string, string|array{password: string, roles?: string|list<string>, data?: array<string, mixed>}>,

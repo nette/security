@@ -157,7 +157,6 @@ class Permission implements Authorizator
 
 	/**
 	 * Removes the Role from the list.
-	 *
 	 * @throws Nette\InvalidStateException
 	 */
 	public function removeRole(string $role): static
@@ -203,7 +202,6 @@ class Permission implements Authorizator
 
 	/**
 	 * Adds a Resource to the list.
-	 *
 	 * @throws Nette\InvalidArgumentException
 	 * @throws Nette\InvalidStateException
 	 */
@@ -267,7 +265,6 @@ class Permission implements Authorizator
 	/**
 	 * Returns true if $resource inherits from $inherit. If $onlyParent is true,
 	 * then $resource must inherit directly from $inherit.
-	 *
 	 * @throws Nette\InvalidStateException
 	 */
 	public function resourceInheritsFrom(string $resource, string $inherit, bool $onlyParent = false): bool
@@ -300,7 +297,6 @@ class Permission implements Authorizator
 
 	/**
 	 * Removes a Resource and all of its children.
-	 *
 	 * @throws Nette\InvalidStateException
 	 */
 	public function removeResource(string $resource): static
@@ -531,7 +527,6 @@ class Permission implements Authorizator
 	 * The highest priority parent (i.e., the parent most recently added) is checked first,
 	 * and its respective parents are checked similarly before the lower-priority parents of
 	 * the Role are checked.
-	 *
 	 * @throws Nette\InvalidStateException
 	 */
 	public function isAllowed(
