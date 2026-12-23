@@ -1,6 +1,9 @@
 Nette Security: Access Control
 ==============================
 
+> [!WARNING]
+> Version 3.1 has reached its end of support. Please upgrade to the [latest version](https://github.com/nette/security).
+
 [![Downloads this Month](https://img.shields.io/packagist/dm/nette/security.svg)](https://packagist.org/packages/nette/security)
 [![Tests](https://github.com/nette/security/workflows/Tests/badge.svg?branch=master)](https://github.com/nette/security/actions)
 [![Coverage Status](https://coveralls.io/repos/github/nette/security/badge.svg?branch=master)](https://coveralls.io/github/nette/security?branch=master)
