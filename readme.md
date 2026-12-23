@@ -23,6 +23,12 @@ Documentation can be found on the [website](https://doc.nette.org/access-control
 It requires PHP version 8.4 and supports PHP up to 8.6.
 
 
+Supported Versions
+------------------
+
+Version **3.2** is supported. Versions 3.1 and older have reached their end of support and receive no further fixes.
+
+
 [Support Me](https://github.com/sponsors/dg)
 --------------------------------------------
 
