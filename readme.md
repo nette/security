@@ -1,6 +1,9 @@
 Nette Security: Access Control
 ==============================
 
+> [!WARNING]
+> Version 2.3 has reached its end of support. Please upgrade to the [latest version](https://github.com/nette/security).
+
 [![Downloads this Month](https://img.shields.io/packagist/dm/nette/security.svg)](https://packagist.org/packages/nette/security)
 [![Build Status](https://travis-ci.org/nette/security.svg?branch=v2.3)](https://travis-ci.org/nette/security)
 
