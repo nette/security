@@ -1,6 +1,9 @@
 Nette Security: Access Control
 ==============================
 
+> [!WARNING]
+> Version 3.0 has not been supported since 8/2021. Please upgrade to the [latest version](https://github.com/nette/security).
+
 Introduction
 ============
 
