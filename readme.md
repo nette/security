@@ -1,6 +1,9 @@
 Nette Security: Access Control
 ==============================
 
+> [!WARNING]
+> Version 2.4 has reached its end of support. Please upgrade to the [latest version](https://github.com/nette/security).
+
 - user login and logout
 - verifying user privileges
 - securing against vulnerabilities
