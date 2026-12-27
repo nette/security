@@ -24,9 +24,11 @@ $config = $loader->load(Tester\FileMock::create(<<<'XX'
 		roles:
 			guest:
 			member: [guest]
+			123: [member]
 		resources:
 			item:
 			article: item
+			456:
 
 	XX, 'neon'));
 
@@ -37,10 +39,10 @@ $authorizator = $container->getService('security.authorizator');
 Assert::type(Nette\Security\Permission::class, $authorizator);
 Assert::same($authorizator, $container->getService('nette.authorizator'));
 
-Assert::same(['guest', 'member'], $authorizator->getRoles());
+Assert::same(['guest', 'member', '123'], $authorizator->getRoles());
 Assert::same([], $authorizator->getRoleParents('guest'));
 Assert::same(['guest'], $authorizator->getRoleParents('member'));
 
-Assert::same(['item', 'article'], $authorizator->getResources());
+Assert::same(['item', 'article', '456'], $authorizator->getResources());
 Assert::false($authorizator->resourceInheritsFrom('item', 'article'));
 Assert::true($authorizator->resourceInheritsFrom('article', 'item'));

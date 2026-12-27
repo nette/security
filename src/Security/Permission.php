@@ -114,7 +114,7 @@ class Permission implements Authorizator
 	 */
 	public function getRoles(): array
 	{
-		return array_keys($this->roles);
+		return array_map(strval(...), array_keys($this->roles));
 	}
 
 
@@ -125,7 +125,7 @@ class Permission implements Authorizator
 	public function getRoleParents(string $role): array
 	{
 		$this->checkRole($role);
-		return array_keys($this->roles[$role]['parents']);
+		return array_map(strval(...), array_keys($this->roles[$role]['parents']));
 	}
 
 
@@ -146,7 +146,7 @@ class Permission implements Authorizator
 		}
 
 		foreach ($this->roles[$role]['parents'] as $parent => $foo) {
-			if ($this->roleInheritsFrom($parent, $inherit)) {
+			if ($this->roleInheritsFrom((string) $parent, $inherit)) {
 				return true;
 			}
 		}
@@ -258,7 +258,7 @@ class Permission implements Authorizator
 	 */
 	public function getResources(): array
 	{
-		return array_keys($this->resources);
+		return array_map(strval(...), array_keys($this->resources));
 	}
 
 
@@ -309,7 +309,7 @@ class Permission implements Authorizator
 		}
 
 		foreach ($this->resources[$resource]['children'] as $child => $foo) {
-			$this->removeResource($child);
+			$this->removeResource((string) $child);
 		}
 
 		unset($this->resources[$resource], $this->rules['byResource'][$resource]);
@@ -569,7 +569,7 @@ class Permission implements Authorizator
 				if ($privilege === self::All) {
 					if ($rules = $this->getRules($resource, self::All)) { // look for rule on 'allRoles' psuedo-parent
 						foreach ($rules['byPrivilege'] as $privilege2 => $rule) {
-							if (($result = $this->getRuleType($resource, null, $privilege2)) === self::Deny) {
+							if (($result = $this->getRuleType($resource, null, (string) $privilege2)) === self::Deny) {
 								break 2;
 							}
 						}
@@ -637,7 +637,7 @@ class Permission implements Authorizator
 			if ($all) {
 				if ($rules = $this->getRules($resource, $role)) {
 					foreach ($rules['byPrivilege'] as $privilege2 => $rule) {
-						if ($this->getRuleType($resource, $role, $privilege2) === self::Deny) {
+						if ($this->getRuleType($resource, $role, (string) $privilege2) === self::Deny) {
 							return self::Deny;
 						}
 					}
@@ -657,7 +657,7 @@ class Permission implements Authorizator
 
 			$visited[$role] = true;
 			foreach ($this->roles[$role]['parents'] as $parent => $foo) {
-				$stack[] = $parent;
+				$stack[] = (string) $parent;
 			}
 		}
 

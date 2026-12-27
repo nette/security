@@ -131,11 +131,11 @@ class SecurityExtension extends Nette\DI\CompilerExtension
 				->setFactory(Nette\Security\Permission::class);
 
 			foreach ($config->roles as $role => $parents) {
-				$authorizator->addSetup('addRole', [$role, $parents]);
+				$authorizator->addSetup('addRole', [(string) $role, $parents]);
 			}
 
 			foreach ($config->resources as $resource => $parents) {
-				$authorizator->addSetup('addResource', [$resource, $parents]);
+				$authorizator->addSetup('addResource', [(string) $resource, $parents]);
 			}
 
 			foreach (['allow', 'deny'] as $type) {
