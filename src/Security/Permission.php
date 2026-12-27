@@ -8,7 +8,7 @@
 namespace Nette\Security;
 
 use Nette;
-use function is_array, is_string;
+use function is_array;
 
 
 /**
@@ -41,12 +41,6 @@ class Permission implements Authorizator
 		],
 		'byResource' => [],
 	];
-
-	/** @var array<string, true>  queries already reported by warnAboutPrecedence() */
-	private array $reported = [];
-
-	/** Is there a deny rule other than the default one? */
-	private bool $denying = false;
 
 	private string|Role|null $queriedRole = null;
 	private string|Resource|null $queriedResource = null;
@@ -469,7 +463,6 @@ class Permission implements Authorizator
 		}
 
 		if ($toAdd) { // add to the rules
-			$this->denying = $this->denying || $type === self::Deny;
 			foreach ($resources as $resource) {
 				foreach ($roles as $role) {
 					$rules = &$this->getRules($resource, $role, create: true);
@@ -552,10 +545,9 @@ class Permission implements Authorizator
 	/**
 	 * Returns true if and only if the Role has access to [certain $privileges upon] the Resource.
 	 *
-	 * This method checks Role inheritance using a depth-first traversal of the Role list.
-	 * The highest priority parent (i.e., the parent most recently added) is checked first,
-	 * and its respective parents are checked similarly before the lower-priority parents of
-	 * the Role are checked.
+	 * A rule of the Role takes precedence over the rules it inherits, and the parent most recently added
+	 * over the others. Among the rules of one Role, that of the most specific Resource decides.
+	 * A rule for all Roles takes precedence only when its Resource is more specific.
 	 * @throws Nette\InvalidStateException
 	 */
 	public function isAllowed(
@@ -586,43 +578,13 @@ class Permission implements Authorizator
 				$this->checkResource($resource);
 			}
 
-			$resourceId = $resource;
-			do {
-				// depth-first search on $role if it is not 'allRoles' pseudo-parent
-				if (
-					$role !== null
-					&& ($result = $this->searchRolePrivileges($privilege === self::All, $role, $resource, $privilege)) !== null
-				) {
-					break;
-				}
-
-				if ($privilege === self::All) {
-					if ($rules = $this->getRules($resource, self::All)) { // look for rule on 'allRoles' psuedo-parent
-						foreach ($rules['byPrivilege'] as $privilege2 => $rule) {
-							if (($result = $this->getRuleType($resource, null, (string) $privilege2)) === self::Deny) {
-								break 2;
-							}
-						}
-
-						if (($result = $this->getRuleType($resource, null, null)) !== null) {
-							break;
-						}
-					}
-				} elseif (($result = $this->getRuleType($resource, null, $privilege)) !== null) { // look for rule on 'allRoles' pseudo-parent
-					break;
-				} elseif (($result = $this->getRuleType($resource, null, null)) !== null) {
-					break;
-				}
-
-				assert(is_string($resource));
-				$resource = $this->resources[$resource]['parent']; // try next Resource
-			} while (true);
-
-			if ($this->denying && $role !== null && $this->roles[$role]['parents']) {
-				$this->warnAboutPrecedence($role, $resourceId, $privilege, $result);
+			$resources = [$resource];
+			while ($resource !== self::All) {
+				$resources[] = $resource = $this->resources[$resource]['parent'];
 			}
 
-			return $result;
+			$roles = $role === self::All ? [] : $this->getRoleLine($role);
+			return $this->getEffectiveType($roles, $resources, $privilege) ?? self::Deny;
 
 		} finally {
 			// restores previous values to keep the method re-entrant (assertions may call isAllowed() again)
@@ -651,88 +613,6 @@ class Permission implements Authorizator
 
 
 	/********************* internals ****************d*g**/
-
-
-	/**
-	 * Performs a depth-first search of the Role DAG, starting at $role, in order to find a rule
-	 * allowing/denying $role access to a/all $privilege upon $resource.
-	 * @param  bool  $all  match a rule covering all privileges (true) or the given $privilege (false)
-	 */
-	private function searchRolePrivileges(bool $all, ?string $role, ?string $resource, ?string $privilege): ?bool
-	{
-		$visited = [];
-		$stack = [$role];
-
-		while (($role = array_pop($stack)) !== null) {
-			if (isset($visited[$role])) {
-				continue;
-			}
-
-			if ($all) {
-				if ($rules = $this->getRules($resource, $role)) {
-					foreach ($rules['byPrivilege'] as $privilege2 => $rule) {
-						if ($this->getRuleType($resource, $role, (string) $privilege2) === self::Deny) {
-							return self::Deny;
-						}
-					}
-
-					if (($type = $this->getRuleType($resource, $role, null)) !== null) {
-						return $type;
-					}
-				}
-			} else {
-				if (($type = $this->getRuleType($resource, $role, $privilege)) !== null) {
-					return $type;
-
-				} elseif (($type = $this->getRuleType($resource, $role, null)) !== null) {
-					return $type;
-				}
-			}
-
-			$visited[$role] = true;
-			foreach ($this->roles[$role]['parents'] as $parent => $foo) {
-				$stack[] = (string) $parent;
-			}
-		}
-
-		return null;
-	}
-
-
-	/**
-	 * Warns once when nette/security 4.0, where a rule of a role takes precedence over those it inherits, answers differently.
-	 */
-	private function warnAboutPrecedence(string $role, ?string $resource, ?string $privilege, bool $result): void
-	{
-		$args = implode(', ', array_map(fn($name) => $name === null ? 'null' : "'$name'", [$role, $resource, $privilege]));
-		if (isset($this->reported[$args])) {
-			return;
-		}
-
-		$resources = [$parent = $resource];
-		while ($parent !== null) {
-			$resources[] = $parent = $this->resources[$parent]['parent'];
-		}
-
-		try {
-			$type = $this->getEffectiveType($this->getRoleLine($role), $resources, $privilege);
-		} catch (\Throwable) { // an assertion that has not been called so far may fail
-			return;
-		}
-
-		if ($type !== $result) {
-			$this->reported[$args] = true;
-			[$now, $then, $state] = $result ? ['allow', 'deny', 'allowed'] : ['deny', 'allow', 'denied'];
-			trigger_error(
-				"Role '$role' is $state " . ($privilege === null ? 'all privileges' : "'$privilege'")
-				. ' on ' . ($resource === null ? 'all resources' : "'$resource'")
-				. " by an inherited rule, but nette/security 4.0 will $then it."
-				. " Add \$acl->$then($args) to $then it now, or \$acl->$now($args) to keep it $state."
-				. ' See https://doc.nette.org/security/upgrading#toc-acl',
-				E_USER_DEPRECATED,
-			);
-		}
-	}
 
 
 	/**

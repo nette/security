@@ -44,26 +44,40 @@ resources are stored as **string IDs**; the
 This is what you can only get by tracing. `isAllowed()` resolves a
 `(role, resource, privilege)` query by two nested traversals:
 
-1. **Resource axis — walk up the resource tree.** Starting at the queried
-   resource, search the role DAG (step 2); if undecided, consult the `allRoles`
-   pseudo-parent at this resource; then move to the resource's parent
-   (`resources[$resource]['parent']`) and repeat, ending at `allResources`.
-   **More specific resources win over their parents.**
-2. **Role axis — DFS over the role DAG** (`searchRolePrivileges`). A
-   stack-based depth-first search from the queried role up through parents. Since
-   parents are pushed in insertion order and popped last-first, **the most
-   recently added parent has the highest weight** (`addRole('x', ['a','b'])` → `b`
-   wins conflicts). A `$visited` set guards the DAG against diamond re-checks.
+1. **Role axis, the outer one — the role, then its ancestors** (`getRoleLine()`).
+   **A role overrides whatever it inherits**, on any resource: `deny('admin')`
+   beats an inherited `allow('client', 'article')`, and `allow('admin')` an
+   inherited deny. Every role comes before all its ancestors, even in a diamond,
+   where a plain depth-first search would reach a shared ancestor before a
+   lower-weight parent that overrides it. Between unrelated parents, **the most
+   recently added one has the highest weight** (`addRole('x', ['a','b'])` → `b`
+   wins conflicts). The line of a role keeps the order of the lines of all its
+   parents (the C3 linearization), so **a role without rules of its own always
+   answers like one of its parents**; an order invented for the child alone could
+   allow it what all of them are denied. Where the parents contradict each other,
+   the one with the highest weight prevails.
+2. **Resource axis, the inner one — walk up the resource tree.** For one role,
+   start at the queried resource and go through its parents up to `allResources`.
+   **More specific resources win over their parents**, regardless of the order in
+   which the rules were added: `deny('admin')` does not cancel
+   `allow('admin', 'article')`.
 3. **Privilege axis — specific before general.** For any (resource, role) pair,
    a rule on the exact `$privilege` is consulted before the `allPrivileges` rule.
 
 **Deny wins for whole-resource queries.** When the privilege is `All` (asking
 "may this role do *anything* here"), the search scans every `byPrivilege` rule
 and returns `Deny` if **any** of them denies, before falling back to the
-`allPrivileges` rule. A single specific deny vetoes the blanket allow.
+`allPrivileges` rule. A single specific deny vetoes the blanket allow. An allow is
+then confirmed privilege by privilege (`getEffectiveType()`), because the rule that
+decides about one privilege may lie on another role or resource than the blanket one.
 
-The first definitive `Allow`/`Deny` found in this order is returned; if the whole
-traversal finds nothing, the deny-all root answers.
+**Rules for all roles are not an ancestor of every role.** They are searched
+separately and win when their resource is more specific than that of the rule
+found for the role; on the same resource the role wins. So "nobody, not even the
+administrator" can be said: `allow('admin')` with `deny(null, 'article')` denies.
+
+For a single privilege the first definitive `Allow`/`Deny` found in this order is
+returned; if the whole traversal finds nothing, the deny-all root answers.
 
 ## Assertions: conditional rules, an inverted default, and queried-state lifetime
 
@@ -86,16 +100,6 @@ A rule may carry an `assert` callback. In `getRuleType()`:
   re-entrant (an assertion may call `isAllowed()` again and the outer queried
   state survives) and exception-safe (an unknown role/resource mid-query leaves
   no stale values behind).
-
-## The notice about 4.0: a second evaluation that never decides
-
-In 4.0 a rule of a role takes precedence over those it inherits on any resource, so
-it answers some queries differently. `warnAboutPrecedence()` therefore works out the
-answer of 4.0 after each query and reports a difference. `getRoleLine()`,
-`getEffectiveType()` and `findRules()` serve only this notice: they never change what
-`isAllowed()` returns, and have to agree with 4.0, not with the algorithm above. The
-second evaluation calls the assertions once more; it is left out where both versions
-answer the same, for an ACL without a deny rule or a role without parents.
 
 ## User: the identity belongs only to a logged-in user
 
@@ -199,7 +203,7 @@ logoutReason]`; everything else differs between the two implementations:
 |---|---|
 | Rule constants, `?bool` typing | `Authorizator`, `Permission::getRuleType` |
 | ACL state shape | `Permission::$rules`, `getRules` |
-| Resolution order (resource × role × privilege) | `Permission::isAllowed`, `searchRolePrivileges` |
+| Resolution order (resource × role × privilege) | `Permission::isAllowed`, `getRoleLine`, `findRules` |
 | Assertions, queried role/resource | `Permission::getRuleType`, `getQueriedRole`/`getQueriedResource` |
 | Effective roles, login state, multi-role OR | `User::getRoles`, `isInRole`, `isAllowed` |
 | Identity lifecycle, veto, seams | `User::loadStoredData`, `login`/`logout`, `IdentityHandler` |

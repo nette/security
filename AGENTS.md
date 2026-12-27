@@ -57,10 +57,11 @@ composer phpstan
 - **`Permission` rule types are plain booleans, not an enum:** `Allow = true`,
   `Deny = false`, `All = null` (wildcard), and `getRuleType()` returns `?bool`
   (`null` = no rule). The default state is **deny-all (whitelist)**.
-- **`isAllowed()` resolves along three axes:** walk the resource tree (a more
-  specific resource wins over its parents) x DFS the role DAG (the **most recently
-  added parent has the highest weight**) x privilege (a specific privilege before
-  `allPrivileges`). For a whole-resource query (`privilege = All`), **any single
+- **`isAllowed()` resolves along three axes:** the role before its ancestors (**a role
+  overrides what it inherits**, the **most recently added parent has the highest
+  weight**) x walk the resource tree (a more specific resource wins over its parents) x
+  privilege (a specific privilege before `allPrivileges`). A rule for all roles wins
+  only on a more specific resource. For a whole-resource query (`privilege = All`), **any single
   deny vetoes** the blanket allow.
 - **A failed `assert` callback makes the rule *not apply*** (falls through as if
   absent) - except on the ultimate default rule, where it returns the **inverted**
