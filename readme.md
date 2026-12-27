@@ -208,6 +208,21 @@ if ($user->isInRole('admin')) { // is the admin role assigned to the user?
 }
 ```
 
+A typo in the name of a role is not an error, the answer is just `false`. To be safe, list the roles in an enum with string values and use its cases both in `SimpleIdentity` and in `isInRole()`:
+
+```php
+enum Role: string
+{
+	case Admin = 'admin';
+	case Member = 'member';
+}
+
+$identity = new Nette\Security\SimpleIdentity($row->id, Role::Admin);
+$user->isInRole(Role::Admin);
+```
+
+The case stands for its value, so `Role::Admin` and `'admin'` are the same role and `getRoles()` returns names.
+
 The Nette Framework adheres to the principle of "less code, more security", so when you are checking roles, you do not have to check whether the user is logged in too. Method `isInRole()` works with **effective roles**, ie if the user is logged in, roles assigned to identity are used, if he is not logged in, an automatic special role `guest` is used instead.
 
 

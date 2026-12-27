@@ -8,7 +8,7 @@
 namespace Nette\Security;
 
 use Nette;
-use function array_key_exists, in_array, is_string;
+use function array_key_exists, in_array, is_array, is_string;
 
 
 /**
@@ -29,13 +29,14 @@ class SimpleIdentity implements IIdentity
 
 
 	/**
-	 * @param  string|list<string>|null  $roles
+	 * @param  string|\BackedEnum|array<string|\BackedEnum>|null  $roles
 	 * @param  ?iterable<string, mixed>  $data
 	 */
-	public function __construct(string|int $id, string|array|null $roles = null, ?iterable $data = null)
+	public function __construct(string|int $id, string|\BackedEnum|array|null $roles = null, ?iterable $data = null)
 	{
 		$this->setId($id);
-		$this->setRoles((array) $roles);
+		$roles ??= [];
+		$this->setRoles(is_array($roles) ? $roles : [$roles]);
 		$this->data = iterator_to_array($data ?? []);
 	}
 
@@ -60,12 +61,12 @@ class SimpleIdentity implements IIdentity
 
 
 	/**
-	 * Sets a list of roles that the user is a member of.
-	 * @param  list<string>  $roles
+	 * Sets a list of roles that the user is a member of, given as names or cases of a string-backed enum.
+	 * @param  array<string|\BackedEnum>  $roles
 	 */
 	public function setRoles(array $roles): static
 	{
-		$this->roles = $roles;
+		$this->roles = Helpers::getRoleNames($roles);
 		return $this;
 	}
 

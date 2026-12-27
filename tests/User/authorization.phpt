@@ -4,7 +4,7 @@
  * Test: Nette\Security\User authorization.
  */
 
-use Nette\Security\{IIdentity, Role, SimpleIdentity};
+use Nette\Security\{IIdentity, SimpleIdentity};
 use Tester\Assert;
 
 require __DIR__ . '/../bootstrap.php';
@@ -40,12 +40,36 @@ class Authorizator implements Nette\Security\Authorizator
 	}
 }
 
-class TesterRole implements Role
+class TesterIdentity implements IIdentity
 {
-	public function getRoleId(): string
-	{
-		return 'tester';
+	public function __construct(
+		private array $roles,
+	) {
 	}
+
+
+	public function getId(): int
+	{
+		return 1;
+	}
+
+
+	public function getRoles(): array
+	{
+		return $this->roles;
+	}
+
+
+	public function getData(): array
+	{
+		return [];
+	}
+}
+
+enum TesterRole: string
+{
+	case Admin = 'admin';
+	case Tester = 'tester';
 }
 
 $user = new Nette\Security\User(new Nette\Security\MemoryStorage);
@@ -95,14 +119,23 @@ $user->logout();
 Assert::false($user->isAllowed('delete_file'));
 
 
-// a Role object in the identity is no longer supported
-$user->login(new SimpleIdentity('John Doe', ['admin', new TesterRole]));
-Assert::exception(
-	fn() => $user->getRoles(),
-	Nette\InvalidStateException::class,
-	'Roles of Nette\Security\SimpleIdentity must be names, TesterRole given. Role objects are no longer supported.',
-);
+// roles as cases of an enum
+$user->login(new SimpleIdentity('John Doe', TesterRole::Admin));
+Assert::same(['admin'], $user->getRoles());
+Assert::true($user->isInRole(TesterRole::Admin));
+Assert::true($user->isInRole('admin'));
+Assert::false($user->isInRole(TesterRole::Tester));
+
+
+// an empty role of any identity is left out
+$user->login(new TesterIdentity(['admin', '', 'editor']));
+Assert::same(['admin', 'editor'], $user->getRoles());
+
+
+// an identity must return names
+$user->login(new TesterIdentity(['editor', TesterRole::Admin]));
 Assert::exception(
 	fn() => $user->isInRole('admin'),
 	Nette\InvalidStateException::class,
+	'Roles of TesterIdentity must be names, TesterRole given.',
 );

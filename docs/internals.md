@@ -122,11 +122,16 @@ The few non-obvious invariants:
 - **A visitor has no identity of any kind.** An application that keeps data about
   one, such as the permissions of the group of guests, gives them to its voters
   through their constructor.
-- **Roles read from an identity must be strings** (`Principal::getIdentityRoles()`,
-  for the logged-in, the guest and a `createPrincipal()` identity). A `Role`
-  object throws `InvalidStateException` instead of flowing on, because the
-  `list<string>` of `IIdentity::getRoles()` is only phpDoc; the rest of the core
-  relies on it.
+- **Roles are names; the conversion happens on input** (`Helpers::getRoleNames()`,
+  called by `SimpleIdentity::setRoles()` and by the constructor of `Principal`,
+  which every role passes through). A case of a string-backed enum becomes its
+  value, an empty role (what `explode()` makes of an empty string) is dropped, and
+  anything else throws `InvalidArgumentException`.
+- **Roles read from an identity must already be names**
+  (`Principal::getIdentityRoles()`), anything else, an enum included, throws
+  `InvalidStateException`: the `list<string>` of `IIdentity::getRoles()` is only
+  phpDoc. An enum kept in an identity gets into the session, and when its case is
+  renamed or removed, PHP fails to unserialize the session and discards all of it.
 - **State is loaded lazily once, and can be vetoed on load.**
   `loadStoredData()` runs a single time (guarded by `$loaded`),
   reads the storage state, and — if the authenticator is an `IdentityHandler` —

@@ -299,9 +299,9 @@ class User
 
 
 	/**
-	 * Checks whether the user has the specified effective role.
+	 * Checks whether the user has the effective role given as a name or a case of a string-backed enum.
 	 */
-	final public function isInRole(string $role): bool
+	final public function isInRole(string|\BackedEnum $role): bool
 	{
 		return $this->getPrincipal()->isInRole($role);
 	}

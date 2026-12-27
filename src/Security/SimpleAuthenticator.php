@@ -18,7 +18,7 @@ class SimpleAuthenticator implements Authenticator
 		/** @var array<string, string>  username => password or crypt-format hash */
 		#[\SensitiveParameter]
 		private readonly array $passwords,
-		/** @var array<string, string|list<string>|null> */
+		/** @var array<string, string|\BackedEnum|list<string|\BackedEnum>|null> */
 		private readonly array $roles = [],
 		/** @var array<string, array<string, mixed>> */
 		private readonly array $data = [],

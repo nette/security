@@ -25,7 +25,7 @@ final readonly class Principal
 
 	/**
 	 * Without roles, those of the identity are used, or 'guest' when there is none.
-	 * @param  ?list<string>  $roles
+	 * @param  ?array<string|\BackedEnum>  $roles
 	 */
 	public function __construct(
 		private ?IIdentity $identity,
@@ -34,7 +34,7 @@ final readonly class Principal
 		private array $voters = [],
 	) {
 		$this->id = $identity?->getId();
-		$this->roles = $roles ?? ($identity ? self::getIdentityRoles($identity) : ['guest']);
+		$this->roles = Helpers::getRoleNames($roles ?? ($identity ? self::getIdentityRoles($identity) : ['guest']));
 	}
 
 
@@ -48,7 +48,7 @@ final readonly class Principal
 		foreach ($roles as $role) {
 			if (!is_string($role)) {
 				throw new Nette\InvalidStateException(sprintf(
-					'Roles of %s must be names, %s given. Role objects are no longer supported.',
+					'Roles of %s must be names, %s given.',
 					$identity::class,
 					get_debug_type($role),
 				));
@@ -95,9 +95,12 @@ final readonly class Principal
 	}
 
 
-	public function isInRole(string $role): bool
+	/**
+	 * Checks whether the principal has the role given as a name or a case of a string-backed enum.
+	 */
+	public function isInRole(string|\BackedEnum $role): bool
 	{
-		return in_array($role, $this->roles, true);
+		return in_array(Helpers::getRoleName($role), $this->roles, true);
 	}
 
 

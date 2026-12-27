@@ -94,6 +94,11 @@ composer phpstan
   no prior `isLoggedIn()` check. The rule for roles lives only in
   `createPrincipal()`; the final `getRoles()` reads the principal, and
   `Permission::isAllowed()` is final because `vote()` does not go through it.
+- **Roles are names everywhere inside.** A case of a string-backed enum is accepted
+  only on input (`isInRole()`, `SimpleIdentity`, roles given to `Principal`) and becomes
+  its value at once; an empty role is dropped, so voters never see it. An identity
+  returning an enum is refused: kept in the session, a case removed later would make PHP
+  discard the whole session.
 - **`loadStoredData()` runs once; `wakeupIdentity()` may return `null` to revoke
   auth** on a request (the per-request role-refresh/token seam); `sleepIdentity()`
   is its `login()`-time counterpart. The state is assigned only after the hook

@@ -4,7 +4,7 @@
  * Test: Nette\Security\Principal
  */
 
-use Nette\Security\{Principal, SimpleIdentity, Vote, Voter};
+use Nette\Security\{Permission, Principal, SimpleIdentity, Vote, Voter};
 use Tester\Assert;
 
 require __DIR__ . '/../bootstrap.php';
@@ -53,6 +53,13 @@ enum ProfilePrivilege: string
 enum BoardPrivilege
 {
 	case Moderate;
+}
+
+
+enum Role: string
+{
+	case Admin = 'admin';
+	case Editor = 'editor';
 }
 
 
@@ -174,6 +181,32 @@ test('without roles, those of the identity are used', function () {
 	Assert::same(['admin', 'editor'], new Principal(new SimpleIdentity(1, ['admin', 'editor']))->getRoles());
 	Assert::same(['guest'], new Principal(null)->getRoles());
 	Assert::same([], new Principal(new SimpleIdentity(1, ['admin']), [])->getRoles());
+});
+
+
+test('a role is a name or a case of an enum', function () {
+	$principal = new Principal(null, [Role::Admin, 'visitor']);
+	Assert::same(['admin', 'visitor'], $principal->getRoles());
+	Assert::true($principal->isInRole(Role::Admin));
+	Assert::true($principal->isInRole('admin'));
+	Assert::false($principal->isInRole(Role::Editor));
+	Assert::exception(
+		fn() => $principal->isInRole(Level::High),
+		Nette\InvalidArgumentException::class,
+		'Role must be a name or a case of a string-backed enum, Level given.',
+	);
+});
+
+
+test('an empty role is left out, so the ACL is never asked about it', function () {
+	$acl = new Permission;
+	$acl->addRole('editor');
+	$acl->addResource('backend');
+	$acl->allow('editor', 'backend');
+
+	$principal = new Principal(new SimpleIdentity(1), [''], [$acl]);
+	Assert::same([], $principal->getRoles());
+	Assert::false($principal->isAllowed('backend'));
 });
 
 
