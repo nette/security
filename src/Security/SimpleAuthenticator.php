@@ -37,7 +37,7 @@ class SimpleAuthenticator implements Authenticator
 	): IIdentity
 	{
 		foreach ($this->passwords as $name => $pass) {
-			if (strcasecmp($name, $username) === 0) {
+			if (strcasecmp((string) $name, $username) === 0) {
 				if ($this->verifyPassword($password, $pass)) {
 					return new SimpleIdentity($name, $this->roles[$name] ?? null, $this->data[$name] ?? []);
 				} else {

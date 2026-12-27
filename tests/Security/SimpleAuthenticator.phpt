@@ -38,6 +38,13 @@ Assert::exception(
 );
 
 
+// a username may be numeric
+$authenticator = new SimpleAuthenticator(['123' => 'xxx', 'john' => 'yyy'], ['123' => 'admin']);
+Assert::same(123, $authenticator->authenticate('123', 'xxx')->getId());
+Assert::same(['admin'], $authenticator->authenticate('123', 'xxx')->getRoles());
+Assert::same('john', $authenticator->authenticate('john', 'yyy')->getId());
+
+
 // hashed passwords are detected automatically and may be mixed with plain ones
 $hash = password_hash('secret', PASSWORD_BCRYPT, ['cost' => 4]);
 $authenticator = new SimpleAuthenticator([
