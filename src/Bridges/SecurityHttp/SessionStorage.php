@@ -130,7 +130,9 @@ final class SessionStorage implements Nette\Security\UserStorage
 
 		$this->sessionSection = $section = $this->sessionHandler->getSection('Nette.Http.UserStorage/' . $this->namespace);
 
-		if (!$section->get('identity') instanceof IIdentity || !is_bool($section->get('authenticated'))) {
+		$authenticated = $section->get('authenticated');
+		$identity = $section->get('identity');
+		if (!is_bool($authenticated) || !($identity instanceof IIdentity || (!$authenticated && $identity === null))) {
 			$section->remove();
 		}
 

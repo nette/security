@@ -122,8 +122,9 @@ class User
 	{
 		$clearIdentity = $clearIdentity || !$this->persistIdentity;
 		$logged = $this->isLoggedIn();
-		// the last condition covers a stored authentication vetoed by wakeupIdentity(); otherwise there is nothing to change
-		if ($logged || $clearIdentity || $this->storage->getState()[0]) {
+		[$authenticated, $identity] = $this->storage->getState();
+		// the storage may also hold an authentication vetoed by wakeupIdentity(); otherwise there is nothing to change
+		if ($logged || $authenticated || ($clearIdentity && $identity)) {
 			$this->storage->clearAuthentication($clearIdentity);
 			$this->logoutReason = self::LogoutManual;
 		}
