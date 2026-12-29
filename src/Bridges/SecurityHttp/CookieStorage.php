@@ -40,10 +40,10 @@ final class CookieStorage implements Nette\Security\UserStorage
 			throw new \LogicException('UID is too short.');
 		}
 
-		$this->uid = $uid;
 		$this->response->setCookie(
 			$this->cookieName, $uid, $this->cookieExpiration, null, $this->cookieDomain, null, true, $this->cookieSameSite,
 		);
+		$this->uid = $uid;
 	}
 
 

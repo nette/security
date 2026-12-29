@@ -91,3 +91,19 @@ test('token exchanged by wakeupIdentity() logs in the real identity', function (
 	Assert::same(123, $user->getId());
 	Assert::same(['admin'], $user->getRoles());
 });
+
+
+test('login that fails while being saved leaves nobody logged in', function () {
+	$response = Mockery::mock(Nette\Http\IResponse::class);
+	$response->shouldReceive('deleteCookie');
+	$response->shouldReceive('setCookie')->andThrow(new RuntimeException);
+	$user = new User(
+		new CookieStorage(new Nette\Http\Request(new Nette\Http\UrlScript), $response),
+		createHandler(new SimpleIdentity('john')),
+	);
+
+	Assert::exception(fn() => $user->login(new SimpleIdentity('123456789123456')), RuntimeException::class);
+	Assert::false($user->isLoggedIn());
+	$user->refreshStorage();
+	Assert::false($user->isLoggedIn());
+});

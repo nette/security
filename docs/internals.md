@@ -135,7 +135,9 @@ logoutReason]`; everything else differs between the two implementations:
   `expireTime` is pushed forward by `expireDelta` (sliding window). Both
   `saveAuthentication()` **and** `clearAuthentication()` regenerate the session
   ID (session-fixation defence) — login/logout mutate the whole session, not just
-  the `Nette.Http.UserStorage/<namespace>` section. `setNamespace()` drops the
+  the `Nette.Http.UserStorage/<namespace>` section. The order in
+  `saveAuthentication()` matters: the ID first, `authenticated` last, so a failure
+  in between leaves nobody logged in. `setNamespace()` drops the
   cached section; the `User`-side counterpart it needs is `refreshStorage()`.
 - **`CookieStorage` stores only `$identity->getId()`** and requires it to be at
   least 13 chars — i.e. a random token, never a database ID. `getState()`

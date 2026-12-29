@@ -33,14 +33,15 @@ final class SessionStorage implements Nette\Security\UserStorage
 	public function saveAuthentication(IIdentity $identity): void
 	{
 		$section = $this->getSessionSection();
-		$section->set('authenticated', true);
-		$section->set('reason', null);
-		$section->set('authTime', time()); // informative value
-		$section->set('identity', $identity);
-		$this->setupExpiration();
 
 		// Session Fixation defence
 		$this->sessionHandler->regenerateId();
+
+		$this->setupExpiration();
+		$section->set('reason', null);
+		$section->set('authTime', time()); // informative value
+		$section->set('identity', $identity);
+		$section->set('authenticated', true); // last, so that a failure leaves nobody logged in
 	}
 
 

@@ -16,14 +16,27 @@ require __DIR__ . '/../bootstrap.php';
 ob_start();
 
 
+/** Fails to change the session ID, as when the output has been sent already. */
+class BrokenSession extends Session
+{
+	public bool $broken = true;
+
+
+	public function regenerateId(): void
+	{
+		$this->broken ? throw new Nette\InvalidStateException : parent::regenerateId();
+	}
+}
+
+
 /** Starts another request, with the given session ID in the cookie. */
-function startRequest(?string $id = null): Session
+function startRequest(?string $id = null, string $class = Session::class): Session
 {
 	session_write_close();
 	session_id('');
 	$_SESSION = [];
 	$cookies = $id === null ? [] : [session_name() => $id];
-	return new Session(new Request(new UrlScript('http://localhost'), cookies: $cookies), new Response);
+	return new $class(new Request(new UrlScript('http://localhost'), cookies: $cookies), new Response);
 }
 
 
@@ -90,4 +103,25 @@ test('login in one namespace is not a login in another', function () {
 	$user->getStorage()->setNamespace('');
 	$user->refreshStorage();
 	Assert::same('customer', $user->getId());
+});
+
+
+test('login that fails while being saved leaves nobody logged in', function () {
+	$session = startRequest(class: BrokenSession::class);
+	$user = createUser($session);
+	Assert::exception(fn() => $user->login(new SimpleIdentity('john')), Nette\InvalidStateException::class);
+	Assert::false($user->isLoggedIn());
+	Assert::false(createUser($session)->isLoggedIn());
+});
+
+
+test('login that fails because of the expiration leaves nobody logged in', function () {
+	$session = startRequest();
+	$user = createUser($session);
+	$user->setExpiration('10 days'); // more than the session lasts
+	set_error_handler(fn(int $severity, string $message) => throw new ErrorException($message));
+	Assert::exception(fn() => $user->login(new SimpleIdentity('john')), ErrorException::class);
+	restore_error_handler();
+	Assert::false($user->isLoggedIn());
+	Assert::false(createUser($session)->isLoggedIn());
 });
