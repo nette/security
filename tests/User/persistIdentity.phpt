@@ -1,55 +1,89 @@
 <?php declare(strict_types=1);
 
 /**
- * Test: Nette\Security\User persistIdentity.
+ * Test: Nette\Security\User: the identity belongs only to a logged-in user.
  */
 
-use Nette\Security\{Authenticator, IdentityHandler, IIdentity, SimpleIdentity, User};
+use Nette\Security\{Authenticator, IdentityHandler, IIdentity, SimpleIdentity, User, UserStorage};
 use Tester\Assert;
 
 require __DIR__ . '/../bootstrap.php';
 require __DIR__ . '/MockUserStorage.php';
 
 
-test('identity is kept after logout when persistIdentity is on', function () {
-	$user = new User(new MockUserStorage);
-	$user->persistIdentity = true;
-	$user->login(new SimpleIdentity('John Doe', 'admin'));
-
-	$user->logout();
-
-	Assert::false($user->isLoggedIn());
-	Assert::equal(new SimpleIdentity('John Doe', 'admin'), $user->getIdentity());
-	Assert::same('John Doe', $user->getId());
-});
-
-
-test('identity is discarded after logout when persistIdentity is off', function () {
-	$user = new User(new MockUserStorage);
-	$user->persistIdentity = false;
-	$user->login(new SimpleIdentity('John Doe', 'admin'));
-
-	$user->logout();
-
-	Assert::false($user->isLoggedIn());
-	Assert::null($user->getIdentity());
-	Assert::null($user->getId());
-});
-
-
-test('identity already stored without authentication is not exposed when persistIdentity is off', function () {
+test('identity is discarded on logout', function () {
 	$storage = new MockUserStorage;
 	$user = new User($storage);
 	$user->login(new SimpleIdentity('John Doe', 'admin'));
-	$user->logout(); // identity stays in storage, not authenticated
 
-	// fresh User over the same storage with persistIdentity off (e.g. after disabling it in config)
-	$user = new User($storage);
-	$user->persistIdentity = false;
+	$user->logout();
 
 	Assert::false($user->isLoggedIn());
 	Assert::null($user->getIdentity());
 	Assert::null($user->getId());
+	Assert::same([false, null, null], $storage->getState());
+});
+
+
+test('handlers of $onLoggedOut still get the identity, but not its rights', function () {
+	$user = new User(new MockUserStorage);
+	$user->onLoggedOut[] = function (User $user) use (&$seen) {
+		$seen = [$user->getId(), $user->isLoggedIn(), $user->getRoles()];
+	};
+	$user->login(new SimpleIdentity('John Doe', 'admin'));
+	$user->logout();
+
+	Assert::same(['John Doe', false, ['guest']], $seen);
+});
+
+
+test('identity stored without authentication is ignored', function () {
+	$storage = new MockUserStorage;
+	$storage->saveAuthentication(new SimpleIdentity('John Doe', 'admin'));
+	$storage->clearAuthentication(clearIdentity: false);
+	$user = new User($storage);
+
+	Assert::false($user->isLoggedIn());
+	Assert::null($user->getIdentity());
+	Assert::null($user->getId());
+
+	$user->logout(); // removes it from the storage
+	Assert::null($storage->getState()[1]);
+});
+
+
+test('logout of a guest does not touch the storage', function () {
+	$storage = new class extends MockUserStorage {
+		public int $cleared = 0;
+
+
+		public function clearAuthentication(bool $clearIdentity): void
+		{
+			$this->cleared++;
+			parent::clearAuthentication($clearIdentity);
+		}
+	};
+	$user = new User($storage);
+	$user->logout();
+	Assert::same(0, $storage->cleared);
+	Assert::null($user->getLogoutReason());
+
+	$user->login(new SimpleIdentity('John Doe'));
+	$user->logout();
+	Assert::same(1, $storage->cleared);
+	Assert::same(User::LogoutManual, $user->getLogoutReason());
+});
+
+
+test('identity cannot be kept', function () {
+	$user = new User(new MockUserStorage);
+	$user->login(new SimpleIdentity('John Doe'));
+	Assert::error(
+		fn() => $user->logout(clearIdentity: false),
+		E_USER_DEPRECATED,
+		'User::logout() always discards the identity, parameter $clearIdentity is deprecated.',
+	);
+	Assert::null($user->getIdentity());
 });
 
 
@@ -96,9 +130,8 @@ test('failed login leaves no identity', function () {
 });
 
 
-test('failed handler of $onLoggedOut leaves no identity when persistIdentity is off', function () {
+test('failed handler of $onLoggedOut leaves no identity', function () {
 	$user = new User(new MockUserStorage);
-	$user->persistIdentity = false;
 	$user->onLoggedOut[] = fn() => throw new RuntimeException;
 	$user->login(new SimpleIdentity('John Doe'));
 	Assert::exception(fn() => $user->logout(), RuntimeException::class);
@@ -107,12 +140,45 @@ test('failed handler of $onLoggedOut leaves no identity when persistIdentity is 
 });
 
 
-test('handler of $onLoggedOut may log in somebody else when persistIdentity is off', function () {
+test('handler of $onLoggedOut may log in somebody else', function () {
 	$user = new User(new MockUserStorage);
-	$user->persistIdentity = false;
 	$user->onLoggedOut[] = fn(User $user) => $user->login(new SimpleIdentity('Jack'));
 	$user->login(new SimpleIdentity('John Doe'));
 	$user->logout();
 	Assert::true($user->isLoggedIn());
 	Assert::same('Jack', $user->getId());
+});
+
+
+test('storage may name its parameters differently', function () {
+	$storage = new class implements UserStorage {
+		public ?IIdentity $identity = null;
+
+
+		public function saveAuthentication(IIdentity $identity): void
+		{
+			$this->identity = $identity;
+		}
+
+
+		public function clearAuthentication(bool $clear): void
+		{
+			$this->identity = null;
+		}
+
+
+		public function getState(): array
+		{
+			return [(bool) $this->identity, $this->identity, null];
+		}
+
+
+		public function setExpiration(?string $expire, bool $clear): void
+		{
+		}
+	};
+	$user = new User($storage);
+	$user->login(new SimpleIdentity('John Doe'));
+	$user->logout();
+	Assert::null($storage->identity);
 });

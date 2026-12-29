@@ -9,7 +9,7 @@ namespace Nette\Security;
 
 use Nette;
 use Nette\Utils\Arrays;
-use function func_get_args, in_array;
+use function func_get_args;
 
 
 /**
@@ -43,9 +43,6 @@ class User
 	/** default role for authenticated user without own identity */
 	public string $authenticatedRole = 'authenticated';
 
-	/** keep identity available after logout or expiration (depends on the storage); null keeps it and reports each place that reads it */
-	public ?bool $persistIdentity = null;
-
 	/** @var array<callable(static): void>  Occurs when the user is successfully logged in */
 	public array $onLoggedIn = [];
 
@@ -53,15 +50,13 @@ class User
 	public array $onLoggedOut = [];
 
 	private ?IIdentity $identity = null;
-	private ?bool $authenticated = null;
+
+	/** namespace of the storage the state was read from, null when it has not been read */
+	private ?string $loaded = null;
+
+	/** the one being logged out, for the handlers of $onLoggedOut */
+	private ?IIdentity $leavingIdentity = null;
 	private ?int $logoutReason = null;
-
-	/** the one the state was read from, null for a storage without namespaces */
-	private ?string $namespace = null;
-	private bool $loggingOut = false;
-
-	/** @var array<string, true>  places already reported by reportRetainedIdentity() */
-	private array $reported = [];
 
 
 	public function __construct(
@@ -92,60 +87,50 @@ class User
 		?string $password = null,
 	): void
 	{
-		$this->logout(clearIdentity: true);
-		if ($username instanceof IIdentity) {
-			$identity = $username;
-		} else {
-			$authenticator = $this->getAuthenticator();
-			$identity = $authenticator->authenticate(...func_get_args());
-		}
+		$this->logout();
+		$identity = $username instanceof IIdentity
+			? $username
+			: $this->getAuthenticator()->authenticate(...func_get_args());
 
 		$this->storage->saveAuthentication($this->authenticator instanceof IdentityHandler
 			? $this->authenticator->sleepIdentity($identity)
 			: $identity);
 		$this->identity = $identity;
-		$this->authenticated = true;
 		$this->logoutReason = null;
 		Arrays::invoke($this->onLoggedIn, $this);
 	}
 
 
 	/**
-	 * Logs out the user from the current session. The identity is kept available afterwards,
-	 * unless $clearIdentity is set or the $persistIdentity property is disabled.
+	 * Logs out the user from the current session and discards the identity.
+	 * @param  bool  $clearIdentity  deprecated, the identity is always discarded
 	 */
-	final public function logout(bool $clearIdentity = false): void
+	final public function logout(bool $clearIdentity = true): void
 	{
-		$clearIdentity = $clearIdentity || $this->persistIdentity === false;
-		$logged = false;
-		$error = null;
-		try {
-			$logged = $this->isLoggedIn();
-		} catch (\Throwable $error) { // wakeupIdentity() has failed, the authentication is discarded all the same
+		if (!$clearIdentity) {
+			trigger_error('User::logout() always discards the identity, parameter $clearIdentity is deprecated.', E_USER_DEPRECATED);
 		}
 
-		$this->authenticated = false;
 		try {
+			$this->loadStoredData();
+		} finally { // even when wakeupIdentity() fails
+			$leaving = $this->identity;
+			$this->identity = null;
 			[$authenticated, $identity] = $this->storage->getState();
-			// the storage may also hold an authentication vetoed by wakeupIdentity(); otherwise there is nothing to change
-			if ($logged || $authenticated || ($clearIdentity && $identity)) {
-				$this->storage->clearAuthentication($clearIdentity);
+			// the storage may also hold an authentication vetoed by wakeupIdentity() or the identity of an expired login
+			if ($leaving || $authenticated || $identity) {
+				$this->storage->clearAuthentication(true);
 				$this->logoutReason = self::LogoutManual;
 			}
-
-			if ($logged) {
-				$this->loggingOut = true;
-				Arrays::invoke($this->onLoggedOut, $this);
-			}
-		} finally {
-			$this->loggingOut = false;
-			if ($clearIdentity && !$this->isLoggedIn()) { // unless a handler has logged in somebody else
-				$this->identity = null;
-			}
 		}
 
-		if ($error) {
-			throw $error;
+		if ($leaving) {
+			$this->leavingIdentity = $leaving;
+			try {
+				Arrays::invoke($this->onLoggedOut, $this);
+			} finally {
+				$this->leavingIdentity = null;
+			}
 		}
 	}
 
@@ -156,90 +141,51 @@ class User
 	final public function isLoggedIn(): bool
 	{
 		$this->loadStoredData();
-		return (bool) $this->authenticated;
+		return $this->identity !== null;
 	}
 
 
 	/**
-	 * Returns the user identity. It outlives logout and expiration (unless $persistIdentity is disabled), so always
-	 * check isLoggedIn() too; null if there is none.
+	 * Returns the identity of the logged-in user, or null. The handlers of $onLoggedOut still get the one being logged out.
 	 */
 	final public function getIdentity(): ?IIdentity
 	{
 		$this->loadStoredData();
-		if ($this->identity && !$this->authenticated && $this->persistIdentity === null && !$this->loggingOut) {
-			$this->reportRetainedIdentity();
-		}
-
-		return $this->identity;
-	}
-
-
-	/**
-	 * Tells where the application reads the identity that version 4.0 will not return, once for each place.
-	 */
-	private function reportRetainedIdentity(): void
-	{
-		$trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
-		do {
-			$call = array_shift($trace);
-		} while (($trace[0]['class'] ?? null) === self::class);
-		$call += ($trace[0] ?? []) + ['file' => 'unknown', 'line' => 0]; // called by an internal function, such as array_map()
-
-		while (in_array($trace[0]['function'] ?? null, ['include', 'include_once', 'require', 'require_once'], true)) {
-			array_shift($trace);
-		}
-		$place = "$call[file]:$call[line]";
-		if (isset($this->reported[$place]) || str_starts_with($trace[0]['class'] ?? '', 'Nette\\')) { // Nette is ready for 4.0
-			return;
-		}
-
-		$this->reported[$place] = true;
-		trigger_error(
-			"The identity of a user who is no longer logged in was read in $place, nette/security 4.0 will return null there."
-			. " Check isLoggedIn() too and set 'persistIdentity: false' to get null now, or 'persistIdentity: true' to keep the identity on purpose."
-			. ' See https://doc.nette.org/security/upgrading#toc-identity',
-			E_USER_DEPRECATED,
-		);
+		return $this->identity ?? $this->leavingIdentity;
 	}
 
 
 	private function loadStoredData(): void
 	{
-		$namespace = method_exists($this->storage, 'getNamespace') ? (string) $this->storage->getNamespace() : null;
-		if ($namespace !== $this->namespace) { // the state belongs to another login
-			$this->refreshStorage();
-			$this->namespace = $namespace;
-		}
-
-		if ($this->authenticated !== null) {
+		$namespace = method_exists($this->storage, 'getNamespace') ? (string) $this->storage->getNamespace() : '';
+		if ($namespace === $this->loaded) {
 			return;
 		}
 
+		$this->refreshStorage(); // the state may belong to another login
 		[$authenticated, $identity, $logoutReason] = $this->storage->getState();
 
-		$identity = $this->wakeupIdentity($identity);
-		if ($identity instanceof TokenIdentity) {
-			throw new Nette\InvalidStateException('The user storage provides only a token, the authenticator must implement Nette\Security\IdentityHandler and exchange the token for the identity in wakeupIdentity().');
-		}
-
-		$this->authenticated = $authenticated && $identity !== null;
+		$this->identity = $authenticated ? $this->wakeupIdentity($identity) : null;
 		$this->logoutReason = $logoutReason;
-		$this->identity = !$this->authenticated && $this->persistIdentity === false ? null : $identity;
+		$this->loaded = $namespace;
 	}
 
 
 	private function wakeupIdentity(?IIdentity $identity): ?IIdentity
 	{
-		return $identity && $this->authenticator instanceof IdentityHandler
+		$identity = $identity && $this->authenticator instanceof IdentityHandler
 			? $this->authenticator->wakeupIdentity($identity)
 			: $identity;
+		if ($identity instanceof TokenIdentity) {
+			throw new Nette\InvalidStateException('The user storage provides only a token, the authenticator must implement Nette\Security\IdentityHandler and exchange the token for the identity in wakeupIdentity().');
+		}
+
+		return $identity;
 	}
 
 
 	/**
-	 * Returns the ID of the identity returned by getIdentity(), so always check isLoggedIn() too; null if there is
-	 * no identity.
+	 * Returns the ID of the logged-in user, or null. Do not compare it with an ID that may be missing.
 	 */
 	public function getId(): string|int|null
 	{
@@ -253,7 +199,8 @@ class User
 	 */
 	final public function refreshStorage(): void
 	{
-		$this->identity = $this->authenticated = $this->logoutReason = null;
+		$this->identity = $this->logoutReason = null;
+		$this->loaded = null;
 	}
 
 
@@ -297,8 +244,8 @@ class User
 
 
 	/**
-	 * Enables log out after inactivity (like '20 minutes'). The identity is kept available afterwards, unless
-	 * the $persistIdentity property is disabled; with $clearIdentity it is deleted, so even getExpiredId() returns null.
+	 * Enables log out after inactivity (like '20 minutes'). With $clearIdentity, not even getExpiredId() can tell
+	 * whose login has expired.
 	 */
 	public function setExpiration(?string $expire, bool $clearIdentity = false): static
 	{
@@ -318,7 +265,7 @@ class User
 
 
 	/**
-	 * Returns the ID of the user whose login has expired, regardless of $persistIdentity; null for anyone else.
+	 * Returns the ID of the user whose login has expired, null for anyone else.
 	 */
 	final public function getExpiredId(): string|int|null
 	{
@@ -332,8 +279,7 @@ class User
 
 
 	/**
-	 * Returns effective roles derived from the login state, not from the (possibly retained) identity.
-	 * Logged in: the identity's roles, or authenticatedRole. Otherwise: guestRole.
+	 * Returns effective roles. Logged in: the identity's roles, or authenticatedRole. Otherwise: guestRole.
 	 * @return list<string>
 	 */
 	public function getRoles(): array

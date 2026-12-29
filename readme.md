@@ -174,17 +174,9 @@ $user->getIdentity()->getRoles();
 $user->getIdentity()->name;
 ```
 
-Beware, **the identity outlives logout and expiration**: `getIdentity()` and `getId()` keep returning the previous user. So always check `isLoggedIn()` as well, otherwise you let in a user who has logged out:
+The identity belongs only to a logged-in user. After logout or expiration, `getIdentity()` and `getId()` return `null`.
 
-```php
-if ($user->isLoggedIn() && $user->getId() === $article->authorId) {
-	// the logged-in user is the author
-}
-```
-
-We recommend not keeping the identity at all. Set `persistIdentity: false` in the section `security › authentication` of the configuration, and both methods return `null` after logout and expiration. That is how version 4.0 will always behave. If you need to know whose login has expired, call `getExpiredId()`.
-
-Until you set the option, Nette triggers `E_USER_DEPRECATED` with the file and line of each place where your code reads the identity of a user who is no longer logged in. If you keep it on purpose, silence the notice by `persistIdentity: true`.
+In versions 3.x, both methods keep returning the previous user, so always check `isLoggedIn()` as well there.
 
 Identity is an object that implements the [Nette\Security\IIdentity](https://api.nette.org/master/Nette/Security/IIdentity.html) interface, the default implementation is [Nette\Security\SimpleIdentity](https://api.nette.org/3.0/Nette/Security/SimpleIdentity.html). And as mentioned, identity is stored in the session, so if, for example, we change the role of some of the logged-in users, old data will be kept in the identity until he logs in again.
 
@@ -217,7 +209,7 @@ if ($user->isInRole('admin')) { // is the admin role assigned to the user?
 }
 ```
 
-As you already know, logging the user out may not erase his identity. Then method `getIdentity()` still returns object `SimpleIdentity`, including all granted roles. The Nette Framework adheres to the principle of "less code, more security", so when you are checking roles, you do not have to check whether the user is logged in too. Method `isInRole()` works with **effective roles**, ie if the user is logged in, roles assigned to identity are used, if he is not logged in, an automatic special role `guest` is used instead.
+The Nette Framework adheres to the principle of "less code, more security", so when you are checking roles, you do not have to check whether the user is logged in too. Method `isInRole()` works with **effective roles**, ie if the user is logged in, roles assigned to identity are used, if he is not logged in, an automatic special role `guest` is used instead.
 
 
 Authorizator

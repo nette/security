@@ -68,12 +68,11 @@ composer phpstan
   `getQueriedRole()`/`getQueriedResource()`; `isAllowed()` saves and restores the
   queried role/resource in a `finally`, so it is re-entrant (an assertion may call
   `isAllowed()` again) and exception-safe.
-- **Effective roles come from login state, not the retained identity.** After
-  `logout()` the identity is kept by default (`persistIdentity`), but roles drop to
-  guest - which is why `isInRole()`/`isAllowed()` need no prior `isLoggedIn()` check
-  and a retained identity never leaks its privileges. Unless `persistIdentity` is set
-  explicitly, reading the retained identity triggers a notice; with it off, the
-  identity of an expired login is only hidden, `getExpiredId()` still reads it.
+- **The identity belongs only to a logged-in user:** `isLoggedIn()`,
+  `getIdentity() !== null` and `getId() !== null` are one question and nothing may
+  separate them, not even an expired login (only `getExpiredId()` tells whose it was).
+  A visitor has no identity, only the role `$guestRole`. `isInRole()`/`isAllowed()` need
+  no prior `isLoggedIn()` check.
 - **`loadStoredData()` runs once; `wakeupIdentity()` may return `null` to revoke
   auth** on a request (the per-request role-refresh/token seam); `sleepIdentity()`
   is its `login()`-time counterpart. **The state belongs to the namespace of

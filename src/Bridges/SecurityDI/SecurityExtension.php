@@ -24,7 +24,7 @@ use function is_array;
  *     authentication: object{
  *         storage: 'session'|'cookie',
  *         expiration: string|null,
- *         persistIdentity: bool|null,
+ *         persistIdentity: false,
  *         cookieName: string|null,
  *         cookieDomain: string|null,
  *         cookieSamesite: 'Lax'|'Strict'|'None'|null,
@@ -63,7 +63,10 @@ class SecurityExtension extends Nette\DI\CompilerExtension
 			'authentication' => Expect::structure([
 				'storage' => Expect::anyOf('session', 'cookie')->default('session'),
 				'expiration' => Expect::string()->dynamic(),
-				'persistIdentity' => Expect::bool(),
+				'persistIdentity' => Expect::bool(false)->assert(
+					fn(bool $value) => !$value,
+					'can only be false, see https://doc.nette.org/en/security/upgrading',
+				),
 				'cookieName' => Expect::string(),
 				'cookieDomain' => Expect::string(),
 				'cookieSamesite' => Expect::anyOf('Lax', 'Strict', 'None'),
@@ -101,10 +104,6 @@ class SecurityExtension extends Nette\DI\CompilerExtension
 
 		if ($auth->expiration) {
 			$user->addSetup('setExpiration', [$auth->expiration]);
-		}
-
-		if ($auth->persistIdentity !== null) {
-			$user->addSetup('$persistIdentity', [$auth->persistIdentity]);
 		}
 
 		if ($config->users) {

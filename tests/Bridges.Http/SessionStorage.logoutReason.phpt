@@ -76,6 +76,6 @@ test('visitor has not been logged out', function () {
 	);
 	Assert::null($create()->getLogoutReason());
 
-	$create()->logout(clearIdentity: true);
+	$create()->logout();
 	Assert::null($create()->getLogoutReason());
 });

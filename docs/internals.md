@@ -97,32 +97,22 @@ answer of 4.0 after each query and reports a difference. `getRoleLine()`,
 second evaluation calls the assertions once more; it is left out where both versions
 answer the same, for an ACL without a deny rule or a role without parents.
 
-## User: effective roles come from login state, not the retained identity
+## User: the identity belongs only to a logged-in user
 
 `User` is a thin facade over `UserStorage` + an `Authenticator`/`Authorizator`.
 The few non-obvious invariants:
 
-- **Effective roles track the login state, not the identity object**
-  (`getRoles()`). Logged in → the identity's roles (or `authenticatedRole`);
-  **not** logged in → `[guestRole]`. So after
-  `logout()`, even though the identity is **retained** by default
-  (`persistIdentity`), the user drops to guest roles. This is why
-  `isInRole()`/`isAllowed()` need no prior `isLoggedIn()` check — and why a
-  retained identity never leaks its privileges.
-- **`persistIdentity` has three states:** `null` (default) keeps the identity and
-  reports with `E_USER_DEPRECATED` every place in the application that reads it
-  once nobody is logged in, `true` keeps it silently, `false` behaves like 4.0. The
-  notice appears just where 4.0 answers `null` instead: not in the handlers of
-  `$onLoggedOut`.
-  A read by a class of the `Nette` namespace is skipped, so Nette packages must not
-  depend on the retained identity.
-- **With `persistIdentity` off, the identity of an expired login is hidden, not
-  deleted:** `getIdentity()` and `getId()` return `null`, but it stays in the
-  storage for `getExpiredId()`, which presenters need to give a stored request
-  back only to its author. So `setExpiration()` must not derive `$clearIdentity`
-  from the property.
+- **`isLoggedIn()`, `getIdentity() !== null` and `getId() !== null` are one
+  question**, whatever the configuration, the storage and the authenticator.
+  The identity of an expired login, which stays in the storage and only
+  `getExpiredId()` tells whose it is, never passes for the user's. Handlers of
+  `$onLoggedOut` are the one exception: they still read the identity being logged
+  out, while the role already is that of a guest.
+- **Effective roles** (`getRoles()`). Logged in → the identity's roles (or
+  `authenticatedRole`); **not** logged in → `[guestRole]`. So
+  `isInRole()`/`isAllowed()` need no prior `isLoggedIn()` check.
 - **State is loaded lazily once, and can be vetoed on load.**
-  `loadStoredData()` runs a single time (guarded by `$authenticated !== null`),
+  `loadStoredData()` runs a single time (guarded by `$loaded`),
   reads the storage state, and — if the authenticator is an `IdentityHandler` —
   passes the stored identity through **`wakeupIdentity()`, which may return
   `null` to revoke authentication** on this request. `wakeupIdentity` is the
@@ -170,8 +160,8 @@ logoutReason]`; everything else differs between the two implementations:
   `User` refuses to accept as an identity, so cookie storage is usable only with
   an `IdentityHandler`: `sleepIdentity()` returns the token identity,
   `wakeupIdentity()` verifies it and returns the real one.
-  `clearAuthentication()` **ignores `$clearIdentity`** — the cookie is always
-  deleted, so **`persistIdentity` has no effect with cookie storage**.
+  There is no expiration to tell from a missing cookie, so `getLogoutReason()`
+  and `getExpiredId()` know nothing with cookie storage.
   The state is kept for each name of the cookie, but unlike a namespace the `User`
   does not notice a changed one, `refreshStorage()` has to follow.
 - In the DI bridge (`SecurityExtension`), `cookieDomain: 'domain'` is a magic
@@ -198,5 +188,5 @@ logoutReason]`; everything else differs between the two implementations:
 | Effective roles, login state, multi-role OR | `User::getRoles`, `isInRole`, `isAllowed` |
 | Identity lifecycle, veto, seams | `User::loadStoredData`, `login`/`logout`, `IdentityHandler` |
 | Sliding expiration, fixation defence, namespaces | `SessionStorage` |
-| Token-only persistence, `persistIdentity` no-op | `CookieStorage`, `TokenIdentity` |
+| Token-only persistence | `CookieStorage`, `TokenIdentity` |
 | BC aliases | `compatibility.php` |

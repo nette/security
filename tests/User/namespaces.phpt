@@ -143,34 +143,6 @@ test('Logout in one namespace does not affect other namespaces', function () {
 });
 
 
-test('Identity is preserved after logout when not clearing in one namespace', function () {
-	$storage = new MockNamespacedStorage;
-	$user = new Nette\Security\User($storage);
-	$user->setAuthenticator(new SimpleAuthenticator);
-	$user->persistIdentity = true;
-
-	// Login to namespace A
-	$storage->setNamespace('A');
-	$user->login('john', 'xxx');
-	Assert::true($user->isLoggedIn());
-
-	// Logout without clearing identity
-	$user->logout();
-	Assert::false($user->isLoggedIn());
-	Assert::same('john', $user->getIdentity()->getId()); // Identity preserved
-
-	// Switch to namespace B - should not have identity
-	$storage->setNamespace('B');
-	Assert::false($user->isLoggedIn());
-	Assert::null($user->getIdentity());
-
-	// Back to A - identity should still be there
-	$storage->setNamespace('A');
-	Assert::false($user->isLoggedIn());
-	Assert::same('john', $user->getIdentity()->getId());
-});
-
-
 test('Multiple namespaces can be used simultaneously', function () {
 	$storage = new MockNamespacedStorage;
 	$user = new Nette\Security\User($storage);
@@ -294,7 +266,7 @@ test('the state read before the switch does not get to another namespace', funct
 
 	// a logout concerns only the current one
 	$storage->setNamespace('admin');
-	$user->logout(clearIdentity: true);
+	$user->logout();
 	Assert::same(1, $loggedOut);
 	Assert::false($user->isLoggedIn());
 	$storage->setNamespace('');

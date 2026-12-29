@@ -56,35 +56,33 @@ function expire(Session $session): void
 
 
 test('only an expired login has the ID', function () {
-	foreach ([true, false] as $persistIdentity) {
-		$session = createSession();
-		$create = function () use ($session, $persistIdentity): User {
-			$user = new User(new SessionStorage($session));
-			$user->persistIdentity = $persistIdentity;
-			$user->setExpiration('1 minute');
-			return $user;
-		};
-		Assert::null($create()->getExpiredId());
+	$session = createSession();
+	$create = function () use ($session): User {
+		$user = new User(new SessionStorage($session));
+		$user->setExpiration('1 minute');
+		return $user;
+	};
+	Assert::null($create()->getExpiredId());
 
-		$user = $create();
-		$user->login(new SimpleIdentity(123));
-		Assert::null($user->getExpiredId());
-		Assert::null($create()->getExpiredId());
+	$user = $create();
+	$user->login(new SimpleIdentity(123));
+	Assert::null($user->getExpiredId());
+	Assert::null($create()->getExpiredId());
 
-		expire($session);
-		$user = $create();
-		Assert::same(123, $user->getExpiredId());
-		Assert::same($persistIdentity ? 123 : null, $user->getId());
-		Assert::same(123, $create()->getExpiredId()); // also in the next request
+	expire($session);
+	$user = $create();
+	Assert::same(123, $user->getExpiredId());
+	Assert::null($user->getIdentity());
+	Assert::null($user->getId());
+	Assert::same(123, $create()->getExpiredId()); // also in the next request
 
-		$user->logout(clearIdentity: true);
-		Assert::null($user->getExpiredId());
-		Assert::null($create()->getExpiredId());
+	$user->logout();
+	Assert::null($user->getExpiredId());
+	Assert::null($create()->getExpiredId());
 
-		$user->login(new SimpleIdentity(456));
-		$user->logout();
-		Assert::null($create()->getExpiredId());
-	}
+	$user->login(new SimpleIdentity(456));
+	$user->logout();
+	Assert::null($create()->getExpiredId());
 });
 
 
@@ -122,9 +120,30 @@ test('the stored token is exchanged for the identity', function () {
 	$user->login('john', 'xxx');
 	expire($session);
 
+	$handler->wakeups = 0;
 	$user = new User(new SessionStorage($session), $handler);
+	Assert::false($user->isLoggedIn());
+	Assert::same(0, $handler->wakeups); // nobody asks about an expired login
 	Assert::same(123, $user->getExpiredId());
 
 	$handler->revoked = true;
 	Assert::null($user->getExpiredId());
+});
+
+
+test('a token that has not been exchanged is not an ID', function () {
+	$session = createSession();
+	$user = new User(new SessionStorage($session), new class extends TokenHandler {
+		public function sleepIdentity(IIdentity $identity): IIdentity
+		{
+			return new Nette\Security\TokenIdentity('token');
+		}
+	});
+	$user->setExpiration('1 minute');
+	$user->login(new SimpleIdentity(123));
+	expire($session);
+
+	$user = new User(new SessionStorage($session));
+	Assert::false($user->isLoggedIn());
+	Assert::exception(fn() => $user->getExpiredId(), Nette\InvalidStateException::class, 'The user storage provides only a token, %a%');
 });

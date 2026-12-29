@@ -12,28 +12,27 @@ use Tester\Assert;
 require __DIR__ . '/../bootstrap.php';
 
 
-function createUser(string $class, ?bool $persistIdentity = null): Nette\Security\User
+function compile(bool $persistIdentity): string
 {
 	$compiler = new DI\Compiler;
 	$compiler->addExtension('foo', new HttpExtension);
 	$compiler->addExtension('bar', new SessionExtension);
 	$compiler->addExtension('security', new SecurityExtension);
-	$compiler->setClassName($class);
-	if ($persistIdentity !== null) {
-		$compiler->addConfig(['security' => ['authentication' => ['persistIdentity' => $persistIdentity]]]);
-	}
-
-	eval($compiler->compile());
-	return (new $class)->getService('security.user');
+	return $compiler
+		->addConfig(['security' => ['authentication' => ['persistIdentity' => $persistIdentity]]])
+		->compile();
 }
 
 
-test('unset by default, so the user reports where the identity is read after logout', function () {
-	Assert::null(createUser('ContainerDefault')->persistIdentity);
+test('false is accepted, as version 3.2 recommends it', function () {
+	Assert::contains(Nette\Security\User::class, compile(persistIdentity: false));
 });
 
 
-test('set explicitly', function () {
-	Assert::true(createUser('ContainerEnabled', persistIdentity: true)->persistIdentity);
-	Assert::false(createUser('ContainerDisabled', persistIdentity: false)->persistIdentity);
+test('true is refused', function () {
+	Assert::exception(
+		fn() => compile(persistIdentity: true),
+		DI\InvalidConfigurationException::class,
+		"Failed assertion 'can only be false, see https://doc.nette.org/en/security/upgrading' for item 'security\u{a0}›\u{a0}authentication\u{a0}›\u{a0}persistIdentity' with value true.",
+	);
 });

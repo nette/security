@@ -83,7 +83,7 @@ Assert::equal(new SimpleIdentity('John Doe', 'admin'), $user->getIdentity());
 Assert::same('John Doe', $user->getId());
 
 // login as john#3
-$user->logout(clearIdentity: true);
+$user->logout();
 Assert::same(1, $counter->logout);
 $user->login(new SimpleIdentity('John Doe', 'admin'));
 Assert::same(2, $counter->login);
@@ -93,16 +93,15 @@ Assert::equal(new SimpleIdentity('John Doe', 'admin'), $user->getIdentity());
 
 // log out
 // logging out...
-$user->persistIdentity = true;
 $user->logout();
 Assert::same(2, $counter->logout);
 
 Assert::false($user->isLoggedIn());
-Assert::equal(new SimpleIdentity('John Doe', 'admin'), $user->getIdentity());
+Assert::null($user->getIdentity());
 
 
-// logging out and clearing identity...
-$user->logout(clearIdentity: true);
+// logging out again...
+$user->logout();
 Assert::same(2, $counter->logout); // not logged in -> logout event not triggered
 
 Assert::false($user->isLoggedIn());
