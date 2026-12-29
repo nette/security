@@ -256,3 +256,14 @@ test('IdentityHandler is not called when authenticator does not implement it', f
 	// authenticate should not be called again
 	Assert::same(1, $handler->authCount);
 });
+
+
+test('login with a token instead of the identity is refused', function () {
+	$user = new Nette\Security\User(new Nette\Security\MemoryStorage, new AuthenticatorWithHandler);
+	Assert::exception(
+		fn() => $user->login(new Nette\Security\TokenIdentity('abcdefghijklmn')),
+		Nette\InvalidStateException::class,
+		'TokenIdentity is only for the user storage, log in with the identity the token belongs to.',
+	);
+	Assert::false($user->isLoggedIn());
+});

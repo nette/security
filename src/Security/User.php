@@ -91,6 +91,9 @@ class User
 		$identity = $username instanceof IIdentity
 			? $username
 			: $this->getAuthenticator()->authenticate(...func_get_args());
+		if ($identity instanceof TokenIdentity) {
+			throw new Nette\InvalidStateException('TokenIdentity is only for the user storage, log in with the identity the token belongs to.');
+		}
 
 		$this->storage->saveAuthentication($this->authenticator instanceof IdentityHandler
 			? $this->authenticator->sleepIdentity($identity)

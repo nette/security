@@ -123,7 +123,8 @@ The few non-obvious invariants:
   again. Only `logout()` clears the storage all the same and then lets the
   exception through. An identity still
   a `TokenIdentity` after this step throws `InvalidStateException`: a token
-  from the client never becomes the user's identity unverified.
+  from the client never becomes the user's identity unverified. `login()` refuses
+  one as well; only `sleepIdentity()` may give it to the storage.
 - **The state belongs to the namespace of the storage it was read from.** After a
   switch (multiple independent logins per session) `loadStoredData()` notices it by
   the method `getNamespace()`, which `UserStorage` does not have, and reads the state
