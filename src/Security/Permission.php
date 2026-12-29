@@ -506,7 +506,7 @@ class Permission implements Authorizator
 							continue;
 						}
 
-						if ($type === $rules['allPrivileges']['type']) {
+						if ($type === ($rules['allPrivileges']['type'] ?? null)) {
 							unset($rules['allPrivileges']);
 						}
 					} else {
