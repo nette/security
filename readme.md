@@ -115,7 +115,11 @@ class MyAuthenticator implements Nette\Security\Authenticator
 	) {
 	}
 
-	public function authenticate(string $username, string $password): Nette\Security\IIdentity
+	public function authenticate(
+		string $username,
+		#[\SensitiveParameter]
+		string $password,
+	): Nette\Security\IIdentity
 	{
 		$row = $this->database->table('users')
 			->where('username', $username)

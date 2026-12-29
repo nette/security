@@ -50,7 +50,12 @@ class SimpleAuthenticator implements Authenticator
 	}
 
 
-	protected function verifyPassword(string $password, string $passOrHash): bool
+	protected function verifyPassword(
+		#[\SensitiveParameter]
+		string $password,
+		#[\SensitiveParameter]
+		string $passOrHash,
+	): bool
 	{
 		// the crypt-format '$ident$' prefix + length marks a hash; unknown algorithms fail closed in password_verify()
 		return preg_match('~^\$[^$]+\$.{20,}~', $passOrHash)
