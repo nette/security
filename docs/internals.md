@@ -86,6 +86,16 @@ A rule may carry an `assert` callback. In `getRuleType()`:
   state survives) and exception-safe (an unknown role/resource mid-query leaves
   no stale values behind).
 
+## The notice about 4.0: a second evaluation that never decides
+
+In 4.0 a rule of a role takes precedence over those it inherits on any resource, so
+it answers some queries differently. `warnAboutPrecedence()` therefore works out the
+answer of 4.0 after each query and reports a difference. `getRoleLine()`,
+`getEffectiveType()` and `findRules()` serve only this notice: they never change what
+`isAllowed()` returns, and have to agree with 4.0, not with the algorithm above. The
+second evaluation calls the assertions once more; it is left out where both versions
+answer the same, for an ACL without a deny rule or a role without parents.
+
 ## User: effective roles come from login state, not the retained identity
 
 `User` is a thin facade over `UserStorage` + an `Authenticator`/`Authorizator`.

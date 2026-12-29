@@ -8,7 +8,7 @@
 namespace Nette\Security;
 
 use Nette;
-use function count, is_array, is_string;
+use function is_array, is_string;
 
 
 /**
@@ -20,6 +20,9 @@ class Permission implements Authorizator
 {
 	/** @var array<string, array{parents: array<string, true>, children: array<string, true>}> */
 	private array $roles = [];
+
+	/** @var array<string, list<string>>  results of getRoleLine() */
+	private array $roleLines = [];
 
 	/** @var array<string, array{parent: ?string, children: array<string, true>}> */
 	private array $resources = [];
@@ -169,6 +172,7 @@ class Permission implements Authorizator
 	{
 		$this->checkRole($role);
 
+		$this->roleLines = [];
 		foreach ($this->roles[$role]['children'] as $child => $foo) {
 			unset($this->roles[$child]['parents'][$role]);
 		}
@@ -192,7 +196,7 @@ class Permission implements Authorizator
 	 */
 	public function removeAllRoles(): static
 	{
-		$this->roles = [];
+		$this->roles = $this->roleLines = [];
 		$this->rules['allResources']['byRole'] = [];
 
 		foreach (array_keys($this->rules['byResource']) as $resource) {
@@ -693,8 +697,7 @@ class Permission implements Authorizator
 		}
 
 		try {
-			[$type, $level] = $this->findRule($this->getRoleLine($role), $resources, $privilege) ?? [null, count($resources)];
-			[$type] = $this->findRule([self::All], array_slice($resources, 0, $level), $privilege) ?? [$type, null];
+			$type = $this->getEffectiveType($this->getRoleLine($role), $resources, $privilege);
 		} catch (\Throwable) { // an assertion that has not been called so far may fail
 			return;
 		}
@@ -715,50 +718,96 @@ class Permission implements Authorizator
 
 
 	/**
-	 * Returns the Role followed by its ancestors, each of them after all the Roles that inherit from it,
-	 * the parent most recently added first.
-	 * @param  list<string>  $line
+	 * Returns the Role followed by its ancestors, ordered as in the line of each of its parents, the parent most
+	 * recently added first. A Role without rules of its own thus always follows one of its parents.
 	 * @return list<string>
 	 */
-	private function getRoleLine(string $role, array $line = []): array
+	private function getRoleLine(string $role): array
 	{
-		foreach ($this->getRoleParents($role) as $parent) {
-			if (!in_array($parent, $line, true)) {
-				$line = $this->getRoleLine($parent, $line);
-			}
+		if (isset($this->roleLines[$role])) {
+			return $this->roleLines[$role];
 		}
 
-		return [$role, ...$line];
+		$res = [$role];
+		$lines = array_map($this->getRoleLine(...), array_reverse($this->getRoleParents($role)));
+		while ($lines) {
+			$heads = array_column($lines, 0);
+			$tails = array_merge(...array_map(fn(array $line): array => array_slice($line, 1), array_values($lines)));
+			// a role waits for those that precede it in another line, unless the lines contradict each other
+			$next = array_values(array_diff($heads, $tails))[0] ?? $heads[0];
+			$res[] = $next;
+			$lines = array_filter(array_map(fn(array $line): array => array_values(array_diff($line, [$next])), $lines));
+		}
+
+		return $this->roleLines[$role] = $res;
 	}
 
 
 	/**
-	 * Finds the first rule of the Roles, each searched on all the Resources.
+	 * Returns the type of the rule that decides: the first one of the Roles, unless a rule for all Roles has a more
+	 * specific Resource. All privileges are allowed only when each of them is, as another rule may decide about it.
+	 * @param  list<string>  $roles
+	 * @param  list<?string>  $resources
+	 */
+	private function getEffectiveType(array $roles, array $resources, ?string $privilege): ?bool
+	{
+		$own = $this->findRules($roles, $resources, $privilege);
+		$decided = $own && end($own)['privilege'] === self::All;
+		$common = $this->findRules(
+			[self::All],
+			$decided ? array_slice($resources, 0, max(array_column($own, 'level'))) : $resources,
+			$privilege,
+		);
+
+		$decide = function (\Closure $applies) use ($own, $common): ?bool {
+			$rule = array_values(array_filter($own, $applies))[0] ?? null;
+			$stronger = array_filter($common, fn(array $item): bool => $applies($item) && (!$rule || $item['level'] < $rule['level']));
+			return (array_values($stronger)[0] ?? $rule)['type'] ?? null;
+		};
+
+		foreach ([...$own, ...$common] as ['privilege' => $name]) {
+			if ($decide(fn(array $rule): bool => in_array($rule['privilege'], [self::All, $name], true)) === self::Deny) {
+				return self::Deny;
+			}
+		}
+
+		return $decide(fn(array $rule): bool => $rule['privilege'] === self::All || $rule['type'] === self::Deny);
+	}
+
+
+	/**
+	 * Finds the rules of the Roles, each searched on all the Resources, up to the first one that covers the whole
+	 * query.
 	 * @param  list<?string>  $roles
 	 * @param  list<?string>  $resources
-	 * @return ?array{bool, int}  type of the rule and the index of its Resource
+	 * @return list<array{privilege: ?string, type: bool, level: int}>  level is the index of the Resource
 	 */
-	private function findRule(array $roles, array $resources, ?string $privilege): ?array
+	private function findRules(array $roles, array $resources, ?string $privilege): array
 	{
+		$res = [];
 		foreach ($roles as $role) {
 			foreach ($resources as $level => $resource) {
-				if ($privilege === self::All) {
-					foreach ($this->getRules($resource, $role)['byPrivilege'] ?? [] as $privilege2 => $foo) {
-						if ($this->getRuleType($resource, $role, (string) $privilege2) === self::Deny) {
-							return [self::Deny, $level];
+				$type = null;
+				if ($privilege !== self::All) {
+					$type = $this->getRuleType($resource, $role, $privilege);
+				} else {
+					foreach ($this->getRules($resource, $role)['byPrivilege'] ?? [] as $name => $foo) {
+						$item = $this->getRuleType($resource, $role, (string) $name);
+						if ($item !== null) {
+							$res[] = ['privilege' => (string) $name, 'type' => $item, 'level' => $level];
 						}
 					}
 				}
 
-				$type = ($privilege === self::All ? null : $this->getRuleType($resource, $role, $privilege))
-					?? $this->getRuleType($resource, $role, self::All);
+				$type ??= $this->getRuleType($resource, $role, self::All);
 				if ($type !== null) {
-					return [$type, $level];
+					$res[] = ['privilege' => self::All, 'type' => $type, 'level' => $level];
+					return $res;
 				}
 			}
 		}
 
-		return null;
+		return $res;
 	}
 
 

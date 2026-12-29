@@ -107,3 +107,72 @@ test('an exception of an assertion that would not be called otherwise is ignored
 	$acl->deny('admin', null, null, fn() => throw new Exception);
 	Assert::true($acl->isAllowed('admin', 'article', 'view'));
 });
+
+
+test('all privileges are denied when one of them is', function () {
+	$acl = createAcl();
+	$acl->allow('client', 'article');
+	$acl->allow('admin', null, 'edit');
+	$acl->deny(null, 'article', 'edit');
+	Assert::error(
+		fn() => Assert::true($acl->isAllowed('admin', 'article')),
+		E_USER_DEPRECATED,
+		"Role 'admin' is allowed all privileges on 'article' by an inherited rule, but nette/security 4.0 will deny it.%a%",
+	);
+	Assert::true($acl->isAllowed('admin', 'article', 'view'));
+});
+
+
+test('assertion is evaluated once more for the notice, whatever the number of privileges', function () {
+	$acl = createAcl();
+	$count = 0;
+	$acl->allow('admin', 'article', null, function () use (&$count) {
+		$count++;
+		return true;
+	});
+	$acl->allow('client', 'article', ['view', 'add', 'edit']);
+	$acl->deny('client', 'perex', 'delete');
+	Assert::true($acl->isAllowed('admin', 'article'));
+	Assert::same(2, $count);
+});
+
+
+test('a role follows one of its parents, so nothing is reported', function () {
+	$acl = new Permission;
+	$acl->addRole('member');
+	$acl->addRole('restricted');
+	$acl->addRole('trainee', ['member', 'restricted']);
+	$acl->addRole('intern', 'restricted');
+	$acl->addRole('helper', ['intern', 'trainee']);
+	$acl->addResource('comment');
+	$acl->allow('member', 'comment', 'add');
+	$acl->deny('restricted', 'comment', 'add');
+	Assert::false($acl->isAllowed('trainee', 'comment', 'add'));
+	Assert::false($acl->isAllowed('intern', 'comment', 'add'));
+	Assert::false($acl->isAllowed('helper', 'comment', 'add'));
+});
+
+
+test('removed roles have no say in the notice', function () {
+	$acl = new Permission;
+	$acl->addResource('article');
+	$acl->addRole('guest');
+	$acl->addRole('client');
+	$acl->addRole('admin', ['guest', 'client']);
+	$acl->deny('client', 'article');
+	Assert::false($acl->isAllowed('admin', 'article', 'view'));
+
+	$acl->removeRole('client');
+	$acl->addRole('client'); // admin does not inherit from it now
+	$acl->allow('guest', 'article');
+	$acl->deny('client', 'article');
+	Assert::true($acl->isAllowed('admin', 'article', 'view'));
+
+	$acl->removeAllRoles();
+	$acl->addRole('guest');
+	$acl->addRole('client');
+	$acl->addRole('admin', 'client');
+	$acl->allow('client', 'article');
+	$acl->deny('guest', 'article');
+	Assert::true($acl->isAllowed('admin', 'article', 'view'));
+});
