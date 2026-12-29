@@ -189,9 +189,7 @@ class User
 
 		[$authenticated, $identity, $logoutReason] = $this->storage->getState();
 
-		$identity = $identity && $this->authenticator instanceof IdentityHandler
-			? $this->authenticator->wakeupIdentity($identity)
-			: $identity;
+		$identity = $this->wakeupIdentity($identity);
 		if ($identity instanceof TokenIdentity) {
 			throw new Nette\InvalidStateException('The user storage provides only a token, the authenticator must implement Nette\Security\IdentityHandler and exchange the token for the identity in wakeupIdentity().');
 		}
@@ -199,6 +197,14 @@ class User
 		$this->authenticated = $authenticated && $identity !== null;
 		$this->logoutReason = $logoutReason;
 		$this->identity = !$this->authenticated && !$this->persistIdentity ? null : $identity;
+	}
+
+
+	private function wakeupIdentity(?IIdentity $identity): ?IIdentity
+	{
+		return $identity && $this->authenticator instanceof IdentityHandler
+			? $this->authenticator->wakeupIdentity($identity)
+			: $identity;
 	}
 
 
@@ -280,12 +286,12 @@ class User
 
 
 	/**
-	 * Enables log out after inactivity (like '20 minutes'). The identity is kept available afterwards,
-	 * unless $clearIdentity is set or the $persistIdentity property is disabled.
+	 * Enables log out after inactivity (like '20 minutes'). The identity is kept available afterwards, unless
+	 * the $persistIdentity property is disabled; with $clearIdentity it is deleted, so even getExpiredId() returns null.
 	 */
 	public function setExpiration(?string $expire, bool $clearIdentity = false): static
 	{
-		$this->storage->setExpiration($expire, $clearIdentity || !$this->persistIdentity);
+		$this->storage->setExpiration($expire, $clearIdentity);
 		return $this;
 	}
 
@@ -297,6 +303,17 @@ class User
 	{
 		$this->loadStoredData();
 		return $this->logoutReason;
+	}
+
+
+	/**
+	 * Returns the ID of the user whose login has expired, regardless of $persistIdentity; null for anyone else.
+	 */
+	final public function getExpiredId(): string|int|null
+	{
+		return $this->getLogoutReason() === self::LogoutInactivity
+			? $this->wakeupIdentity($this->storage->getState()[1])?->getId()
+			: null;
 	}
 
 

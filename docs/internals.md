@@ -98,6 +98,11 @@ The few non-obvious invariants:
   (`persistIdentity`), the user drops to guest roles. This is why
   `isInRole()`/`isAllowed()` need no prior `isLoggedIn()` check — and why a
   retained identity never leaks its privileges.
+- **With `persistIdentity` off, the identity of an expired login is hidden, not
+  deleted:** `getIdentity()` and `getId()` return `null`, but it stays in the
+  storage for `getExpiredId()`, which presenters need to give a stored request
+  back only to its author. So `setExpiration()` must not derive `$clearIdentity`
+  from the property.
 - **State is loaded lazily once, and can be vetoed on load.**
   `loadStoredData()` runs a single time (guarded by `$authenticated !== null`),
   reads the storage state, and — if the authenticator is an `IdentityHandler` —

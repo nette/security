@@ -71,7 +71,8 @@ composer phpstan
 - **Effective roles come from login state, not the retained identity.** After
   `logout()` the identity is kept by default (`persistIdentity`), but roles drop to
   guest - which is why `isInRole()`/`isAllowed()` need no prior `isLoggedIn()` check
-  and a retained identity never leaks its privileges.
+  and a retained identity never leaks its privileges. With `persistIdentity` off, the
+  identity of an expired login is only hidden, `getExpiredId()` still reads it.
 - **`loadStoredData()` runs once; `wakeupIdentity()` may return `null` to revoke
   auth** on a request (the per-request role-refresh/token seam); `sleepIdentity()`
   is its `login()`-time counterpart. **The state belongs to the namespace of
