@@ -510,7 +510,7 @@ class Permission implements Authorizator, Voter
 										'type' => self::Deny,
 										'assert' => null,
 									],
-									'byPrivilege' => [],
+									'byPrivilege' => array_filter($rules['byPrivilege'], fn(array $rule) => $rule['type'] !== $type),
 								];
 
 							} elseif ($type === self::Allow && ($rules['allPrivileges']['otherwise'] ?? self::Deny) === self::Allow) {
