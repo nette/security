@@ -165,8 +165,8 @@ class User
 
 
 	/**
-	 * Returns the user identity. When not logged in, this is the retained identity (unless $persistIdentity
-	 * is disabled) or a guest identity if the authenticator provides one; null otherwise.
+	 * Returns the user identity. It outlives logout and expiration (unless $persistIdentity is disabled), so always
+	 * check isLoggedIn() too. When there is none, returns a guest identity if the authenticator provides one, or null.
 	 */
 	final public function getIdentity(): ?IIdentity
 	{
@@ -224,8 +224,8 @@ class User
 
 
 	/**
-	 * Returns the ID of the identity returned by getIdentity(), so it may be the retained or guest
-	 * identity's ID even when not logged in; null if there is no identity.
+	 * Returns the ID of the identity returned by getIdentity(), so always check isLoggedIn() too; null if there is
+	 * no identity.
 	 */
 	public function getId(): string|int|null
 	{
