@@ -23,6 +23,9 @@ Assert::equal([true, new TokenIdentity($id), null], $storage->getState());
 Mockery::close();
 
 // clear id
+$response = Mockery::mock(Nette\Http\IResponse::class);
+$storage = new CookieStorage(new Nette\Http\Request(new Nette\Http\UrlScript, cookies: ['userid' => $id]), $response);
+Assert::true($storage->getState()[0]);
 $response->expects()->deleteCookie('userid', null, null);
 $storage->clearAuthentication(clearIdentity: true);
 Assert::same([false, null, null], $storage->getState());

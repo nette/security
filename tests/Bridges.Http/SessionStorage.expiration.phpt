@@ -86,23 +86,20 @@ test('Sliding expiration extends session on activity', function () {
 	$session = new Session($request, $response);
 	$storage = new SessionStorage($session);
 
-	$storage->setExpiration('2 seconds');
+	$storage->setExpiration('10 minutes');
 	$storage->saveAuthentication(new SimpleIdentity('john'));
 
-	// Activity after 1 second (within window)
-	sleep(1);
+	// Activity a minute before the expiration
+	$section = $session->getSection('Nette.Http.UserStorage/');
+	$section->set('expireTime', time() + 60);
 	$storage2 = new SessionStorage($session);
 	Assert::true($storage2->getState()[0]); // Still authenticated
+	Assert::true($section->get('expireTime') >= time() + 599); // The whole window again
 
-	// Another activity after 1 second (total 2 seconds from login, but 1 from last activity)
-	sleep(1);
+	// No activity for longer than the window
+	$section->set('expireTime', time() - 1);
 	$storage3 = new SessionStorage($session);
-	Assert::true($storage3->getState()[0]); // Still authenticated (sliding extended it)
-
-	// Wait 3 seconds without activity (exceeds window)
-	sleep(3);
-	$storage4 = new SessionStorage($session);
-	[$authenticated, $identity, $reason] = $storage4->getState();
+	[$authenticated, $identity, $reason] = $storage3->getState();
 
 	Assert::false($authenticated);
 	Assert::same(User::LogoutInactivity, $reason);

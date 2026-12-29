@@ -176,3 +176,31 @@ test('guest identity is never written to storage', function () {
 	// only the real identity may ever reach the storage
 	Assert::same(['john'], array_map(fn(IIdentity $i) => $i->getId(), $storage->saved));
 });
+
+
+test('guest identity is resolved once, until the storage or the authenticator changes', function () {
+	$create = fn(string $name) => new class ($name) extends GuestAuthenticator {
+		public int $count = 0;
+
+
+		public function __construct(
+			private string $name,
+		) {
+		}
+
+
+		public function getGuestIdentity(): ?IIdentity
+		{
+			return new SimpleIdentity($this->name, [$this->name . ++$this->count]);
+		}
+	};
+	$user = new User(new MockUserStorage, $create('front'));
+	Assert::same(['front1'], $user->getRoles());
+	Assert::same(['front1'], $user->getRoles());
+
+	$user->refreshStorage();
+	Assert::same(['front2'], $user->getRoles());
+
+	$user->setAuthenticator($create('admin'));
+	Assert::same(['admin1'], $user->getRoles());
+});
