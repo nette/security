@@ -107,7 +107,8 @@ The few non-obvious invariants:
   counterpart at `login()` time (e.g. storing only a token for cookie storage).
   The properties are assigned only after the hook returned, so a hook that
   throws leaves nothing cached and the next call loads (and asks the hook)
-  again; the same holds for the guest identity provider. An identity still
+  again; the same holds for the guest identity provider. Only `logout()` clears the
+  storage all the same and then lets the exception through. An identity still
   a `TokenIdentity` after this step throws `InvalidStateException`: a token
   from the client never becomes the user's identity unverified.
 - **`refreshStorage()` discards the cached state.** Switching the storage

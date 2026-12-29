@@ -107,3 +107,15 @@ test('login that fails while being saved leaves nobody logged in', function () {
 	$user->refreshStorage();
 	Assert::false($user->isLoggedIn());
 });
+
+
+test('logout is effective even when it fails while being saved', function () {
+	$response = Mockery::mock(Nette\Http\IResponse::class);
+	$response->shouldReceive('deleteCookie')->andThrow(new RuntimeException);
+	$request = new Nette\Http\Request(new Nette\Http\UrlScript, cookies: ['userid' => 'forged-token-123']);
+	$user = new User(new CookieStorage($request, $response), createHandler(new SimpleIdentity('john')));
+	Assert::true($user->isLoggedIn());
+
+	Assert::exception(fn() => $user->logout(), RuntimeException::class);
+	Assert::false($user->isLoggedIn());
+});

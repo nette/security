@@ -188,7 +188,7 @@ test('logout() clears the storage even when wakeupIdentity() vetoed the authenti
 });
 
 
-test('a failed wakeupIdentity() leaves the user not loaded', function () {
+test('a failed wakeupIdentity() leaves the user not loaded, but does not prevent the logout', function () {
 	$handler = new class implements Nette\Security\Authenticator, Nette\Security\IdentityHandler {
 		public bool $fail = true;
 
@@ -226,6 +226,16 @@ test('a failed wakeupIdentity() leaves the user not loaded', function () {
 	$handler->fail = false;
 	Assert::true($user->isLoggedIn());
 	Assert::same(['admin'], $user->getRoles());
+
+	$user->refreshStorage();
+	$user->onLoggedOut[] = fn() => Assert::fail('must not be called');
+	$handler->fail = true;
+	Assert::exception(fn() => $user->logout(), RuntimeException::class, 'Database is down');
+	Assert::false($storage->getState()[0]);
+
+	$handler->fail = false;
+	$user->refreshStorage();
+	Assert::false($user->isLoggedIn());
 });
 
 

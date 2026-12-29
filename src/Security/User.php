@@ -95,19 +95,18 @@ class User
 	{
 		$this->logout(clearIdentity: true);
 		if ($username instanceof IIdentity) {
-			$this->identity = $username;
+			$identity = $username;
 		} else {
 			$authenticator = $this->getAuthenticator();
-			$this->identity = $authenticator instanceof Authenticator
+			$identity = $authenticator instanceof Authenticator
 				? $authenticator->authenticate(...func_get_args())
 				: $authenticator->authenticate(func_get_args());
 		}
 
-		$id = $this->authenticator instanceof IdentityHandler
-			? $this->authenticator->sleepIdentity($this->identity)
-			: $this->identity;
-
-		$this->storage->saveAuthentication($id);
+		$this->storage->saveAuthentication($this->authenticator instanceof IdentityHandler
+			? $this->authenticator->sleepIdentity($identity)
+			: $identity);
+		$this->identity = $identity;
 		$this->authenticated = true;
 		$this->logoutReason = null;
 		Arrays::invoke($this->onLoggedIn, $this);
@@ -121,20 +120,34 @@ class User
 	final public function logout(bool $clearIdentity = false): void
 	{
 		$clearIdentity = $clearIdentity || !$this->persistIdentity;
-		$logged = $this->isLoggedIn();
-		[$authenticated, $identity] = $this->storage->getState();
-		// the storage may also hold an authentication vetoed by wakeupIdentity(); otherwise there is nothing to change
-		if ($logged || $authenticated || ($clearIdentity && $identity)) {
-			$this->storage->clearAuthentication($clearIdentity);
-			$this->logoutReason = self::LogoutManual;
+		$logged = false;
+		$error = null;
+		try {
+			$logged = $this->isLoggedIn();
+		} catch (\Throwable $error) { // wakeupIdentity() has failed, the authentication is discarded all the same
 		}
 
 		$this->authenticated = false;
-		if ($logged) {
-			Arrays::invoke($this->onLoggedOut, $this);
+		try {
+			[$authenticated, $identity] = $this->storage->getState();
+			// the storage may also hold an authentication vetoed by wakeupIdentity(); otherwise there is nothing to change
+			if ($logged || $authenticated || ($clearIdentity && $identity)) {
+				$this->storage->clearAuthentication($clearIdentity);
+				$this->logoutReason = self::LogoutManual;
+			}
+
+			if ($logged) {
+				Arrays::invoke($this->onLoggedOut, $this);
+			}
+		} finally {
+			if ($clearIdentity && !$this->isLoggedIn()) { // unless a handler has logged in somebody else
+				$this->identity = null;
+			}
 		}
 
-		$this->identity = $clearIdentity ? null : $this->identity;
+		if ($error) {
+			throw $error;
+		}
 	}
 
 

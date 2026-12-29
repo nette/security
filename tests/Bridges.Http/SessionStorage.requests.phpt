@@ -125,3 +125,15 @@ test('login that fails because of the expiration leaves nobody logged in', funct
 	Assert::false($user->isLoggedIn());
 	Assert::false(createUser($session)->isLoggedIn());
 });
+
+
+test('logout that fails while being saved is effective', function () {
+	$session = startRequest(class: BrokenSession::class);
+	$session->broken = false;
+	$user = createUser($session);
+	$user->login(new SimpleIdentity('john'));
+	$session->broken = true;
+	Assert::exception(fn() => $user->logout(), Nette\InvalidStateException::class);
+	Assert::false($user->isLoggedIn());
+	Assert::false(createUser($session)->isLoggedIn());
+});
