@@ -70,6 +70,9 @@ composer phpstan
   checks `instanceof` its own enum, so a case of another enum abstains.
   `Permission::vote()` and the `setAuthorizator()` wrapper reduce a string-backed
   case to its name and abstain on any other privilege that is not a string.
+- **`TypedVoter` is a trait, whose `decide()` only the voter declares**, with the types of
+  what it decides about; on the rest it abstains. Keep its logic in `Helpers`: a method
+  of the voter silently replaces one of the trait with the same name.
 - **`Permission` rule types are plain booleans, not an enum:** `Allow = true`,
   `Deny = false`, `All = null` (wildcard), and `getRuleType()` returns `?bool`
   (`null` = no rule). The default state is **deny-all (whitelist)**.

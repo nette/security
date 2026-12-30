@@ -200,6 +200,20 @@ The few non-obvious invariants:
   their rules are keyed by, and abstain on any other privilege that is not a
   string (a pure or int-backed case), as on a resource they do not know; the ACL
   forbids it where all privileges are denied.
+- **`TypedVoter` declares what it decides about by the parameter types of
+  `decide()`** and abstains on the rest without calling it. It cannot be an ancestor,
+  as a `readonly` class must not extend an ordinary one, and nothing can demand
+  `decide()` from the voter: the narrower types would break the signature of an
+  abstract method. A missing or untyped `decide()` therefore throws on the first
+  question. The work is done by `Helpers::isDecidedBy()`, because a helper in the
+  trait would be silently replaced by a method of the voter with the same name. The
+  types are those of the class asked, so a common ancestor of voters may use the trait.
+  Every value is tested against the types by `instanceof`, never by the name of its
+  type: an anonymous class is named after its parent or first interface only, and a
+  voter that skipped it would skip its `Forbid`. For the same reason a type that
+  can never match (a class that does not exist, `callable`) throws.
+  A `decide()` without a privilege decides only when none is asked about; it never
+  sees the privilege, so allowing one it ignores would be a hole.
 - **`Permission` is one of the voters; an explicit deny forbids, the default
   deny-all abstains.** Its `vote()` allows if any of the principal's roles is
   allowed (so a deny resolved for one role never vetoes another role's allow
@@ -298,7 +312,7 @@ logoutReason]`; everything else differs between the two implementations:
 | Resolution order (resource × role × privilege) | `Permission::decide`, `getEffectiveType`, `getRoleLine`, `findRules` |
 | Assertions, queried role/resource | `Permission::getRuleType`, `getQueriedRole`/`getQueriedResource` |
 | Effective roles, login state | `User::createPrincipal`, `getPrincipal` |
-| Voters, the principal, combining votes, the ACL as a voter | `Voter`, `Vote`, `Principal::isAllowed`, `User::getPrincipal`, `Permission::vote`, `SecurityExtension::beforeCompile` |
+| Voters, the principal, combining votes, the ACL as a voter | `Voter`, `TypedVoter`, `Vote`, `Principal::isAllowed`, `User::getPrincipal`, `Permission::vote`, `SecurityExtension::beforeCompile` |
 | Identity lifecycle, veto, seams | `User::loadStoredData`, `login`/`logout`, `IdentityHandler` |
 | Sliding expiration, fixation defence, namespaces | `SessionStorage` |
 | Token-only persistence | `CookieStorage`, `TokenIdentity` |

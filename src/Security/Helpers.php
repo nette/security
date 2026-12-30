@@ -8,7 +8,8 @@
 namespace Nette\Security;
 
 use Nette;
-use function is_string;
+use Nette\Utils\Type;
+use function in_array, is_object, is_string;
 
 
 /**
@@ -39,5 +40,67 @@ final class Helpers
 		return is_string($name)
 			? $name
 			: throw new Nette\InvalidArgumentException('Role must be a name or a case of a string-backed enum, ' . get_debug_type($role) . ' given.');
+	}
+
+
+	/**
+	 * Checks whether the method decide() of a TypedVoter accepts the resource and the privilege.
+	 * @param  class-string  $voter
+	 */
+	public static function isDecidedBy(string $voter, mixed $resource, string|\UnitEnum|null $privilege): bool
+	{
+		static $cache = [];
+		[$resourceTypes, $privilegeTypes] = $cache[$voter] ??= self::getDecidedTypes($voter);
+		return self::isOfType($resource, $resourceTypes) && self::isOfType($privilege, $privilegeTypes);
+	}
+
+
+	/**
+	 * Returns the types of the resource and of the privilege as alternatives, each a list of types to be met at once.
+	 * @param  class-string  $voter
+	 * @return array{list<list<string>>, list<list<string>>}
+	 */
+	private static function getDecidedTypes(string $voter): array
+	{
+		foreach ([$voter, ...array_values(class_parents($voter))] as $class) {
+			if (method_exists($class, 'decide') && new \ReflectionMethod($class, 'decide')->isPrivate()) {
+				throw new Nette\InvalidStateException("Method $class::decide() must not be private, PHP would call it instead of the one in a descendant.");
+			}
+		}
+
+		$params = method_exists($voter, 'decide')
+			? new \ReflectionMethod($voter, 'decide')->getParameters()
+			: [];
+		[$principal, $resource, $privilege] = array_map(Type::fromReflection(...), $params) + [null, null, Type::fromString('null')];
+		if (!$principal?->allows(Principal::class) || !$resource || !$privilege) {
+			throw new Nette\InvalidStateException("$voter must have method decide(Principal \$principal, <type> \$resource, <type> \$privilege): bool with the types it decides about.");
+		}
+
+		return array_map(function (Type $type) use ($voter): array {
+			$alternatives = array_map(
+				fn(Type $item): array => array_map(strval(...), $item->getTypes()),
+				$type->isIntersection() ? [$type] : $type->getTypes(),
+			);
+			foreach (array_merge(...$alternatives) as $name) {
+				if (!in_array($name, ['object', 'string', 'mixed', 'null'], true) && !class_exists($name) && !interface_exists($name)) {
+					throw new Nette\InvalidStateException("$voter::decide() cannot decide about '$name', it must be an existing class, interface or enum, or object, string, mixed or null.");
+				}
+			}
+
+			return $alternatives;
+		}, [$resource, $privilege]);
+	}
+
+
+	/** @param  list<list<string>>  $alternatives */
+	private static function isOfType(mixed $value, array $alternatives): bool
+	{
+		return array_any($alternatives, fn(array $types) => array_all($types, fn(string $type) => match ($type) {
+			'object' => is_object($value),
+			'string' => is_string($value),
+			'mixed' => true,
+			'null' => $value === null,
+			default => $value instanceof $type,
+		}));
 	}
 }

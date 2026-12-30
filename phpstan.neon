@@ -13,6 +13,11 @@ parameters:
 		- phtml
 
 	ignoreErrors:
+		-   # the trait is used by the voters of an application
+			identifier: trait.unused
+			count: 1
+			path: src/Security/TypedVoter.php
+
 		-   # generated Latte code: attribute interpolation emits a dead `=== null` check for values that are never null
 			identifier: identical.alwaysFalse
 			count: 2

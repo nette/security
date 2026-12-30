@@ -249,35 +249,26 @@ if ($user->isAllowed('file', 'delete')) { // is user allowed to delete a resourc
 if ($user->isAllowed($article, 'edit')) { // is user allowed to edit this very article?
 	editArticle($article);
 }
-
-if ($user->isAllowed(Article::class, 'create')) { // is user allowed to create articles?
-	createArticle();
-}
 ```
 
 Both arguments are optional and their default value `null` means that no particular resource or privilege is asked about; what that means is up to the voters, for the ACL it is *everything*. The resource may be a name, an object or a class name.
 
-The answer is decided by voters. A voter is an object implementing the `Nette\Security\Voter` interface with only one method `vote()`. It receives the user in the form of a [principal](#principal), the resource and the privilege, and returns one of the three cases of the enum `Nette\Security\Vote`: `Allow`, `Forbid`, or `Abstain` when it has nothing to allow. A voter usually takes care of one kind of resource and abstains on everything else. This one decides about articles, ie entities with properties `authorId` and `published`:
+The answer is decided by voters. A voter is an object implementing the `Nette\Security\Voter` interface that usually takes care of one kind of resource. The easiest way to write one is with the trait `TypedVoter`: you write only the method `decide()`, and the types of its parameters say what the voter decides about. It receives the user in the form of a [principal](#principal), the resource and the privilege, and returns whether the user may do it. This one decides about articles, ie entities with properties `authorId` and `published`:
 
 ```php
-use Nette\Security\{Principal, Vote, Voter};
+use Nette\Security\{Principal, TypedVoter, Voter};
 
 class ArticleVoter implements Voter
 {
-	public function vote(Principal $principal, mixed $resource, string|\UnitEnum|null $privilege): Vote
+	use TypedVoter;
+
+	protected function decide(Principal $principal, Article $article, string $privilege): bool
 	{
-		if ($resource === Article::class) { // articles in general, such as whether one may create them
-			return Vote::allowIf($privilege === 'create' && $principal->isInRole('registered'));
-
-		} elseif (!$resource instanceof Article) { // not my business
-			return Vote::Abstain;
-		}
-
-		return Vote::allowIf(match ($privilege) {
-			'view' => $resource->published || $principal->hasId($resource->authorId),
-			'edit', 'delete' => $principal->hasId($resource->authorId),
+		return match ($privilege) {
+			'view' => $article->published || $principal->hasId($article->authorId),
+			'edit', 'delete' => $principal->hasId($article->authorId),
 			default => false,
-		});
+		};
 	}
 }
 ```
@@ -293,21 +284,39 @@ $user->isAllowed($article, 'edit'); // true
 $user->isAllowed(new Article(authorId: 20), 'edit'); // false
 ```
 
-`Vote::allowIf()` returns `Allow` if the condition holds and `Abstain` otherwise. That is the right answer of an ordinary voter, because "I do not allow it" is not "nobody may allow it". So an administrator may edit someone else's article thanks to another voter:
+Everything that does not fit the types is left to other voters. Neither is `false` the last word: "I do not allow it" is not "nobody may allow it". So an administrator may edit someone else's article thanks to another voter:
 
 ```php
 class AdminVoter implements Voter
 {
-	public function vote(Principal $principal, mixed $resource, string|\UnitEnum|null $privilege): Vote
+	use TypedVoter;
+
+	protected function decide(Principal $principal, Article|Comment $entity, string $privilege): bool
 	{
-		return Vote::allowIf($principal->isInRole('admin'));
+		return $principal->isInRole('admin');
 	}
 }
 ```
 
-Keep in mind that a voter is asked about every resource and privilege, so an unconditional allow like this one really allows everything, including the resources of another kind of user and operations nobody should do. Narrow it to the resources it is meant for, or let the specific voters forbid what must not happen.
+It names the entities on purpose. With the type `mixed` it would allow the administrator really everything, including what is meant for another kind of user.
 
-`Vote::Forbid` is written on purpose and rarely, for example for a banned user, who may do nothing whatever the other voters say:
+What nobody may do is forbidden by returning `Vote::Forbid`, whatever the other voters say. For example, a locked article is not edited even by the administrator:
+
+```php
+class LockVoter implements Voter
+{
+	use TypedVoter;
+
+	protected function decide(Principal $principal, Article $article, string $privilege): Vote
+	{
+		return $article->locked && $privilege === 'edit' ? Vote::Forbid : Vote::Abstain;
+	}
+}
+```
+
+The enum `Nette\Security\Vote` has three cases, `Allow`, `Abstain` and `Forbid`. When `decide()` returns `true`, the voter allows, on `false` it abstains. The votes are combined by one fixed rule: a single `Forbid` wins, otherwise a single `Allow` suffices, otherwise (also when all voters abstain) the access is not allowed. The order of voters therefore does not matter.
+
+The trait is only a shortcut. The interface `Voter` has a single method `vote()`, which is asked about every resource and privilege and returns a `Vote`. Implement it yourself when the voter concerns them all, for example to stop a banned user:
 
 ```php
 class BannedVoter implements Voter
@@ -318,8 +327,6 @@ class BannedVoter implements Voter
 	}
 }
 ```
-
-The votes are combined by one fixed rule: a single `Forbid` wins, otherwise a single `Allow` suffices, otherwise (also when all voters abstain) the access is not allowed. The order of voters therefore does not matter.
 
 Voters are passed to the constructor of `User` or added by the method `addVoter()`. If there is no voter, `isAllowed()` throws `Nette\InvalidStateException` rather than silently denying everything.
 
@@ -337,21 +344,9 @@ services:
 	- BannedVoter
 ```
 
-The smallest site, with one administrator account defined in the `security: users:` section of the configuration and no roles, needs a single voter that allows everything to whoever is logged in:
+The smallest site, where whoever is logged in may do everything, needs no voter: `$user->isLoggedIn()` remains a legitimate criterion.
 
-```php
-class LoggedInVoter implements Voter
-{
-	public function vote(Principal $principal, mixed $resource, string|\UnitEnum|null $privilege): Vote
-	{
-		return Vote::allowIf($principal->isLoggedIn());
-	}
-}
-```
-
-For such a site, plain `$user->isLoggedIn()` remains a legitimate authorization criterion too; the voter is needed only where something asks `isAllowed()`.
-
-To avoid names written as string literals, the privilege may be a case of an enum, which the voters receive as it is. The enum need not be backed; give it string values only when the rules of the [ACL](#permission-acl), which are names, should apply to it. The voter checks the privilege together with the resource and decides in a `match` that static analysis checks for completeness:
+To avoid names written as string literals, the privilege may be a case of an enum, which the voters receive as it is. The enum need not be backed; give it string values only when the rules of the [ACL](#permission-acl), which are names, should apply to it. The voter then decides in a `match` that static analysis checks for completeness:
 
 ```php
 enum PostPrivilege
@@ -364,35 +359,43 @@ $user->isAllowed($post, PostPrivilege::Edit);
 
 class PostVoter implements Voter
 {
-	public function vote(Principal $principal, mixed $resource, string|\UnitEnum|null $privilege): Vote
-	{
-		if (!$resource instanceof Post || !$privilege instanceof PostPrivilege) {
-			return Vote::Abstain;
-		}
+	use TypedVoter;
 
-		return Vote::allowIf(match ($privilege) {
-			PostPrivilege::View => $resource->published || $principal->hasId($resource->authorId),
-			PostPrivilege::Edit => $principal->hasId($resource->authorId),
-		});
+	protected function decide(Principal $principal, Post $post, PostPrivilege $privilege): bool
+	{
+		return match ($privilege) {
+			PostPrivilege::View => $post->published || $principal->hasId($post->authorId),
+			PostPrivilege::Edit => $principal->hasId($post->authorId),
+		};
 	}
 }
 ```
 
-A case of another enum, such as `ProfilePrivilege::Edit`, makes the voter abstain, so a mix-up cannot pass. For the same reason, the name `'edit'` and the case `PostPrivilege::Edit` are different things for a voter; use one or the other consistently.
+A case of another enum, such as `ProfilePrivilege::Edit`, does not fit the type, so a mix-up cannot pass. For the same reason, the name `'edit'` and the case `PostPrivilege::Edit` are different things for a voter; use one or the other consistently.
 
-A permission that has no object, such as an area of the site or a feature, can be asked about with a case of an enum as the resource, which the voter compares by identity. A concrete thing is asked about by the object and a kind of entity by its class name, like `Article::class` above, each with an enum privilege.
+A permission that has no object, such as an area of the site or a feature, can be asked about with a case of an enum as the resource. The voter then omits the parameter `$privilege` and decides only when no privilege is asked about:
 
 ```php
 enum Access
 {
-	case Admin;
+	case Administration;
 	case Reports;
 }
 
-$user->isAllowed(Access::Admin);
+$user->isAllowed(Access::Administration);
 
-// in the voter
-return Vote::allowIf($resource === Access::Admin && $principal->isInRole('admin'));
+class AccessVoter implements Voter
+{
+	use TypedVoter;
+
+	protected function decide(Principal $principal, Access $access): bool
+	{
+		return match ($access) {
+			Access::Administration => $principal->isInRole('admin'),
+			Access::Reports => $principal->isInRole('editor'),
+		};
+	}
+}
 ```
 
 A role-based authorizator implementing `Nette\Security\Authorizator`, which is asked about each role of the user, can still be set by the deprecated method `setAuthorizator()`, which replaces the ACL, and an autowired service implementing it is used this way automatically. Write a voter instead.
@@ -412,14 +415,12 @@ Voters do not receive the `User` object but `Nette\Security\Principal`, the user
 ```php
 class CommentVoter implements Voter
 {
-	public function vote(Principal $principal, mixed $resource, string|\UnitEnum|null $privilege): Vote
+	use TypedVoter;
+
+	protected function decide(Principal $principal, Comment $comment, string $privilege): bool
 	{
 		// a comment may be viewed by whoever may view its article
-		return Vote::allowIf(
-			$resource instanceof Comment
-			&& $privilege === 'view'
-			&& $principal->isAllowed($resource->article, 'view'),
-		);
+		return $privilege === 'view' && $principal->isAllowed($comment->article, 'view');
 	}
 }
 ```
