@@ -11,8 +11,9 @@ require __DIR__ . '/../bootstrap.php';
 require __DIR__ . '/MockUserStorage.php';
 
 
-test('identity is kept after logout by default', function () {
+test('identity is kept after logout when persistIdentity is on', function () {
 	$user = new User(new MockUserStorage);
+	$user->persistIdentity = true;
 	$user->login(new SimpleIdentity('John Doe', 'admin'));
 
 	$user->logout();

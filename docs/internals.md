@@ -98,6 +98,13 @@ The few non-obvious invariants:
   (`persistIdentity`), the user drops to guest roles. This is why
   `isInRole()`/`isAllowed()` need no prior `isLoggedIn()` check — and why a
   retained identity never leaks its privileges.
+- **`persistIdentity` has three states:** `null` (default) keeps the identity and
+  reports with `E_USER_DEPRECATED` every place in the application that reads it
+  once nobody is logged in, `true` keeps it silently, `false` behaves like 4.0. The
+  notice appears just where 4.0 answers `null` instead: not in the handlers of
+  `$onLoggedOut`, and not for the guest identity, which the option does not concern.
+  A read by a class of the `Nette` namespace is skipped, so Nette packages must not
+  depend on the retained identity.
 - **With `persistIdentity` off, the identity of an expired login is hidden, not
   deleted:** `getIdentity()` and `getId()` return `null`, but it stays in the
   storage for `getExpiredId()`, which presenters need to give a stored request

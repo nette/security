@@ -9,7 +9,7 @@ namespace Nette\Security;
 
 use Nette;
 use Nette\Utils\Arrays;
-use function func_get_args;
+use function func_get_args, in_array;
 
 
 /**
@@ -49,8 +49,8 @@ class User
 	/** default role for authenticated user without own identity */
 	public string $authenticatedRole = 'authenticated';
 
-	/** keep identity available (via getIdentity() and getId()) after logout or expiration; depends on the storage implementation */
-	public bool $persistIdentity = true;
+	/** keep identity available after logout or expiration (depends on the storage); null keeps it and reports each place that reads it */
+	public ?bool $persistIdentity = null;
 
 	/** @var array<callable(static): void>  Occurs when the user is successfully logged in */
 	public array $onLoggedIn = [];
@@ -66,6 +66,10 @@ class User
 
 	/** the one the state was read from, null for a storage without namespaces */
 	private ?string $namespace = null;
+	private bool $loggingOut = false;
+
+	/** @var array<string, true>  places already reported by reportRetainedIdentity() */
+	private array $reported = [];
 
 
 	public function __construct(
@@ -122,7 +126,7 @@ class User
 	 */
 	final public function logout(bool $clearIdentity = false): void
 	{
-		$clearIdentity = $clearIdentity || !$this->persistIdentity;
+		$clearIdentity = $clearIdentity || $this->persistIdentity === false;
 		$logged = false;
 		$error = null;
 		try {
@@ -140,9 +144,11 @@ class User
 			}
 
 			if ($logged) {
+				$this->loggingOut = true;
 				Arrays::invoke($this->onLoggedOut, $this);
 			}
 		} finally {
+			$this->loggingOut = false;
 			if ($clearIdentity && !$this->isLoggedIn()) { // unless a handler has logged in somebody else
 				$this->identity = null;
 			}
@@ -171,7 +177,40 @@ class User
 	final public function getIdentity(): ?IIdentity
 	{
 		$this->loadStoredData();
+		if ($this->identity && !$this->authenticated && $this->persistIdentity === null && !$this->loggingOut) {
+			$this->reportRetainedIdentity();
+		}
+
 		return $this->identity ?? $this->resolveGuestIdentity();
+	}
+
+
+	/**
+	 * Tells where the application reads the identity that version 4.0 will not return, once for each place.
+	 */
+	private function reportRetainedIdentity(): void
+	{
+		$trace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
+		do {
+			$call = array_shift($trace);
+		} while (($trace[0]['class'] ?? null) === self::class);
+		$call += ($trace[0] ?? []) + ['file' => 'unknown', 'line' => 0]; // called by an internal function, such as array_map()
+
+		while (in_array($trace[0]['function'] ?? null, ['include', 'include_once', 'require', 'require_once'], true)) {
+			array_shift($trace);
+		}
+		$place = "$call[file]:$call[line]";
+		if (isset($this->reported[$place]) || str_starts_with($trace[0]['class'] ?? '', 'Nette\\')) { // Nette is ready for 4.0
+			return;
+		}
+
+		$this->reported[$place] = true;
+		trigger_error(
+			"The identity of a user who is no longer logged in was read in $place, nette/security 4.0 will return null there."
+			. " Check isLoggedIn() too and set 'persistIdentity: false' to get null now, or 'persistIdentity: true' to keep the identity on purpose."
+			. ' See https://doc.nette.org/security/upgrading#toc-identity',
+			E_USER_DEPRECATED,
+		);
 	}
 
 
@@ -196,7 +235,7 @@ class User
 
 		$this->authenticated = $authenticated && $identity !== null;
 		$this->logoutReason = $logoutReason;
-		$this->identity = !$this->authenticated && !$this->persistIdentity ? null : $identity;
+		$this->identity = !$this->authenticated && $this->persistIdentity === false ? null : $identity;
 	}
 
 

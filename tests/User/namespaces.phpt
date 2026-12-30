@@ -147,6 +147,7 @@ test('Identity is preserved after logout when not clearing in one namespace', fu
 	$storage = new MockNamespacedStorage;
 	$user = new Nette\Security\User($storage);
 	$user->setAuthenticator(new SimpleAuthenticator);
+	$user->persistIdentity = true;
 
 	// Login to namespace A
 	$storage->setNamespace('A');

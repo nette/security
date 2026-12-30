@@ -184,6 +184,8 @@ if ($user->isLoggedIn() && $user->getId() === $article->authorId) {
 
 We recommend not keeping the identity at all. Set `persistIdentity: false` in the section `security › authentication` of the configuration, and both methods return `null` after logout and expiration. That is how version 4.0 will always behave. If you need to know whose login has expired, call `getExpiredId()`.
 
+Until you set the option, Nette triggers `E_USER_DEPRECATED` with the file and line of each place where your code reads the identity of a user who is no longer logged in. If you keep it on purpose, silence the notice by `persistIdentity: true`.
+
 Identity is an object that implements the [Nette\Security\IIdentity](https://api.nette.org/master/Nette/Security/IIdentity.html) interface, the default implementation is [Nette\Security\SimpleIdentity](https://api.nette.org/3.0/Nette/Security/SimpleIdentity.html). And as mentioned, identity is stored in the session, so if, for example, we change the role of some of the logged-in users, old data will be kept in the identity until he logs in again.
 
 

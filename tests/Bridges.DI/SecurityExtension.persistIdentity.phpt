@@ -12,38 +12,28 @@ use Tester\Assert;
 require __DIR__ . '/../bootstrap.php';
 
 
-test('defaults to true', function () {
+function createUser(string $class, ?bool $persistIdentity = null): Nette\Security\User
+{
 	$compiler = new DI\Compiler;
 	$compiler->addExtension('foo', new HttpExtension);
 	$compiler->addExtension('bar', new SessionExtension);
 	$compiler->addExtension('security', new SecurityExtension);
-	$compiler->setClassName('ContainerDefault');
+	$compiler->setClassName($class);
+	if ($persistIdentity !== null) {
+		$compiler->addConfig(['security' => ['authentication' => ['persistIdentity' => $persistIdentity]]]);
+	}
 
 	eval($compiler->compile());
-	$container = new ContainerDefault;
+	return (new $class)->getService('security.user');
+}
 
-	Assert::true($container->getService('security.user')->persistIdentity);
+
+test('unset by default, so the user reports where the identity is read after logout', function () {
+	Assert::null(createUser('ContainerDefault')->persistIdentity);
 });
 
 
-test('disabled via configuration', function () {
-	$compiler = new DI\Compiler;
-	$compiler->addExtension('foo', new HttpExtension);
-	$compiler->addExtension('bar', new SessionExtension);
-	$compiler->addExtension('security', new SecurityExtension);
-	$compiler->setClassName('ContainerDisabled');
-
-	$loader = new Nette\DI\Config\Loader;
-	$config = $loader->load(Tester\FileMock::create(<<<'XX'
-
-		security:
-			authentication:
-				persistIdentity: false
-
-		XX, 'neon'));
-
-	eval($compiler->addConfig($config)->compile());
-	$container = new ContainerDisabled;
-
-	Assert::false($container->getService('security.user')->persistIdentity);
+test('set explicitly', function () {
+	Assert::true(createUser('ContainerEnabled', persistIdentity: true)->persistIdentity);
+	Assert::false(createUser('ContainerDisabled', persistIdentity: false)->persistIdentity);
 });

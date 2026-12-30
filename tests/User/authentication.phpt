@@ -93,6 +93,7 @@ Assert::equal(new SimpleIdentity('John Doe', 'admin'), $user->getIdentity());
 
 // log out
 // logging out...
+$user->persistIdentity = true;
 $user->logout();
 Assert::same(2, $counter->logout);
 

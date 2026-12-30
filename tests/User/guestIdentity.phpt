@@ -109,9 +109,10 @@ test('guest identity returns after logout that clears identity', function () {
 
 test('retained identity stays for personalization but roles fall back to the guest identity', function () {
 	$user = new User(new MockUserStorage, new GuestAuthenticator);
+	$user->persistIdentity = true;
 	$user->login('john', 'pass');
 
-	$user->logout(); // persistIdentity is on by default -> identity is retained
+	$user->logout();
 
 	Assert::false($user->isLoggedIn());
 	Assert::same('john', $user->getId()); // retained real identity for personalization
