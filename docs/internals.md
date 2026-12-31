@@ -101,11 +101,12 @@ A rule may carry an `assert` callback. In `getRuleType()`:
   denial.
 - Assertions receive the role and resource **of the matching rule**, which under
   inheritance are ancestors of the queried ones; `getQueriedRole()` /
-  `getQueriedResource()` return the names that were queried. Both are strings
-  only: deciding by the data of a user or an entity is a voter's job, not an
-  assertion's.
-- `isAllowed()` stores the queried role/resource in object state and **saves and
-  restores the previous values in a `finally`**. The method is therefore
+  `getQueriedResource()` return the names that were queried. The privilege is that
+  of the rule too, `null` for all of them, so `getQueriedPrivilege()` is the only
+  way to learn what is asked. All are strings only: deciding by the data of a user
+  or an entity is a voter's job, not an assertion's.
+- `isAllowed()` stores the queried role, resource and privilege in object state and
+  **saves and restores the previous values in a `finally`**. The method is therefore
   re-entrant (an assertion may call `isAllowed()` again and the outer queried
   state survives) and exception-safe (an unknown role/resource mid-query leaves
   no stale values behind).
@@ -323,7 +324,7 @@ logoutReason]`; everything else differs between the two implementations:
 | Rule constants, `?bool` typing | `Authorizator`, `Permission::getRuleType` |
 | ACL state shape | `Permission::$rules`, `getRules` |
 | Resolution order (resource × role × privilege) | `Permission::decide`, `getEffectiveType`, `getRoleLine`, `findRules` |
-| Assertions, queried role/resource | `Permission::getRuleType`, `getDefaultType`, `getQueriedRole`/`getQueriedResource` |
+| Assertions, queried role/resource | `Permission::getRuleType`, `getDefaultType`, `getQueriedRole`/`getQueriedResource`/`getQueriedPrivilege` |
 | Effective roles, login state | `User::createPrincipal`, `getPrincipal` |
 | Voters, the principal, combining votes, the ACL as a voter | `Voter`, `TypedVoter`, `Vote`, `Principal::isAllowed`, `User::getPrincipal`, `Permission::vote`, `SecurityExtension::beforeCompile` |
 | Identity lifecycle, veto, seams | `User::loadStoredData`, `login`/`logout`, `IdentityHandler` |

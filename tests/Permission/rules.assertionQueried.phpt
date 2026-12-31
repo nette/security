@@ -10,6 +10,12 @@ use Tester\Assert;
 require __DIR__ . '/../bootstrap.php';
 
 
+enum Unnamed
+{
+	case Case;
+}
+
+
 class ArticleResource implements Resource
 {
 	public function getResourceId(): string
@@ -92,4 +98,37 @@ test('the queried state is restored after a nested query and outside of a query'
 	Assert::same([['registered', 'article']], $log);
 	Assert::null($acl->getQueriedRole());
 	Assert::null($acl->getQueriedResource());
+});
+
+
+test('the assertion of a rule for all privileges learns which one was queried', function () {
+	$acl = new Permission;
+	$acl->addRole('editor');
+	$acl->addResource('article');
+	$acl->allow('editor', 'article', null, function (Permission $acl, ?string $role, ?string $resource, ?string $privilege): bool {
+		Assert::null($privilege);
+		return $acl->getQueriedPrivilege() !== 'delete';
+	});
+
+	Assert::null($acl->getQueriedPrivilege());
+	Assert::true($acl->isAllowed('editor', 'article', 'edit'));
+	Assert::false($acl->isAllowed('editor', 'article', 'delete'));
+	Assert::null($acl->getQueriedPrivilege());
+});
+
+
+test('getQueriedPrivilege() is null also for a vote on what the ACL does not know', function () {
+	$queried = [];
+	$acl = new Permission;
+	$acl->addRole('guest');
+	$acl->addResource('article');
+	$acl->deny('guest', null, null, function (Permission $acl) use (&$queried) {
+		$queried[] = [$acl->getQueriedResource(), $acl->getQueriedPrivilege()];
+		return true;
+	});
+	$guest = new Nette\Security\Principal(null);
+	$acl->vote($guest, new stdClass, null);
+	$acl->vote($guest, new stdClass, 'edit');
+	$acl->vote($guest, 'article', Unnamed::Case);
+	Assert::same([[null, null], [null, 'edit'], ['article', null]], $queried);
 });

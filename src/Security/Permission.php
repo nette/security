@@ -48,6 +48,7 @@ class Permission implements Authorizator, Voter
 
 	private ?string $queriedRole = null;
 	private ?string $queriedResource = null;
+	private ?string $queriedPrivilege = null;
 
 
 	/********************* roles ****************d*g**/
@@ -562,6 +563,7 @@ class Permission implements Authorizator, Voter
 	{
 		$prevQueriedRole = $this->queriedRole;
 		$prevQueriedResource = $this->queriedResource;
+		$prevQueriedPrivilege = $this->queriedPrivilege;
 
 		try {
 			$this->queriedRole = $role;
@@ -574,6 +576,7 @@ class Permission implements Authorizator, Voter
 			}
 
 			$this->queriedResource = $resource;
+			$this->queriedPrivilege = $privilege === self::UnknownPrivilege ? null : $privilege;
 			if ($resource !== self::All) {
 				$this->checkResource($resource);
 			}
@@ -591,6 +594,7 @@ class Permission implements Authorizator, Voter
 			// restores previous values to keep the method re-entrant (assertions may call isAllowed() again)
 			$this->queriedRole = $prevQueriedRole;
 			$this->queriedResource = $prevQueriedResource;
+			$this->queriedPrivilege = $prevQueriedPrivilege;
 		}
 	}
 
@@ -612,6 +616,16 @@ class Permission implements Authorizator, Voter
 	public function getQueriedResource(): ?string
 	{
 		return $this->queriedResource;
+	}
+
+
+	/**
+	 * Returns the privilege currently being queried. Used by assertion callbacks, whose privilege argument is null
+	 * when the matching rule is for all privileges.
+	 */
+	public function getQueriedPrivilege(): ?string
+	{
+		return $this->queriedPrivilege;
 	}
 
 
