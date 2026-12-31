@@ -97,11 +97,9 @@ test('login in one namespace is not a login in another', function () {
 	$user = createUser($session);
 	Assert::true($user->isLoggedIn());
 	$user->getStorage()->setNamespace('admin');
-	$user->refreshStorage();
 	Assert::false($user->isLoggedIn());
 
 	$user->getStorage()->setNamespace('');
-	$user->refreshStorage();
 	Assert::same('customer', $user->getId());
 });
 

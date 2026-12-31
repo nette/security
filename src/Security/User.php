@@ -64,6 +64,9 @@ class User
 	private ?IIdentity $guestIdentity = null;
 	private bool $guestIdentityResolved = false;
 
+	/** the one the state was read from, null for a storage without namespaces */
+	private ?string $namespace = null;
+
 
 	public function __construct(
 		private readonly UserStorage $storage,
@@ -174,6 +177,12 @@ class User
 
 	private function loadStoredData(): void
 	{
+		$namespace = method_exists($this->storage, 'getNamespace') ? (string) $this->storage->getNamespace() : null;
+		if ($namespace !== $this->namespace) { // the state belongs to another login
+			$this->refreshStorage();
+			$this->namespace = $namespace;
+		}
+
 		if ($this->authenticated !== null) {
 			return;
 		}

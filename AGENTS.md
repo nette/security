@@ -74,8 +74,8 @@ composer phpstan
   and a retained identity never leaks its privileges.
 - **`loadStoredData()` runs once; `wakeupIdentity()` may return `null` to revoke
   auth** on a request (the per-request role-refresh/token seam); `sleepIdentity()`
-  is its `login()`-time counterpart. **Switching the storage namespace requires
-  `refreshStorage()`** or `User` serves stale authentication.
+  is its `login()`-time counterpart. **The state belongs to the namespace of
+  the storage**, `User` reads it again after a switch.
 - User-facing how-to (fluent ACL API, `IdentityHandler`/guest identity, password
   hashing, NEON config, presenter integration, multiple authenticators) is manual
   material and lives in the public web docs, not here.

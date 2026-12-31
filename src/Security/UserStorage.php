@@ -9,7 +9,8 @@ namespace Nette\Security;
 
 
 /**
- * Persistent storage for user authentication state and identity.
+ * Persistent storage for user authentication state and identity. One that holds several logins tells the current one
+ * by the method getNamespace(), so that the User notices a switch.
  */
 interface UserStorage
 {

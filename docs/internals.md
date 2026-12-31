@@ -111,9 +111,11 @@ The few non-obvious invariants:
   storage all the same and then lets the exception through. An identity still
   a `TokenIdentity` after this step throws `InvalidStateException`: a token
   from the client never becomes the user's identity unverified.
-- **`refreshStorage()` discards the cached state.** Switching the storage
-  **namespace** (multiple independent logins per session) without calling
-  `refreshStorage()` leaves `User` serving stale authentication.
+- **The state belongs to the namespace of the storage it was read from.** After a
+  switch (multiple independent logins per session) `loadStoredData()` notices it by
+  the method `getNamespace()`, which `UserStorage` does not have, and reads the state
+  again: the former one would let a user of the website into the administration.
+  `refreshStorage()` discards it by hand.
 - **Guest identity is resolved on read only and never written to storage**;
   its resolution is cached and invalidated by `setAuthenticator`/`refreshStorage`.
   It comes from `getGuestIdentity()` on the `IdentityHandler` authenticator — an
@@ -140,7 +142,7 @@ logoutReason]`; everything else differs between the two implementations:
   `saveAuthentication()` matters: the ID first, `authenticated` last, so a failure
   in between leaves nobody logged in. A session opened with `readAndClose` drops
   every change silently, so both throw in it. `setNamespace()` drops the
-  cached section; the `User`-side counterpart it needs is `refreshStorage()`.
+  cached section, and the `User` notices the switch.
 - **`CookieStorage` stores only `$identity->getId()`** and requires it to be at
   least 13 chars — i.e. a random token, never a database ID. `getState()`
   returns the cookie value as a `TokenIdentity` (reading its roles or data throws), which
@@ -149,8 +151,8 @@ logoutReason]`; everything else differs between the two implementations:
   `wakeupIdentity()` verifies it and returns the real one.
   `clearAuthentication()` **ignores `$clearIdentity`** — the cookie is always
   deleted, so **`persistIdentity` has no effect with cookie storage**.
-  The state is kept for each name of the cookie, but the `User` does not notice a
-  changed one, `refreshStorage()` has to follow.
+  The state is kept for each name of the cookie, but unlike a namespace the `User`
+  does not notice a changed one, `refreshStorage()` has to follow.
 - In the DI bridge (`SecurityExtension`), `cookieDomain: 'domain'` is a magic
   literal resolved at runtime to the request's second-level domain.
 

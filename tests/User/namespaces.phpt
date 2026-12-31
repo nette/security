@@ -94,7 +94,6 @@ test('Different namespaces have independent authentication states', function () 
 
 	// Switch to 'admin' namespace - should NOT be logged in
 	$storage->setNamespace('admin');
-	$user->refreshStorage(); // Reload from new namespace
 	Assert::false($user->isLoggedIn());
 	Assert::null($user->getIdentity());
 
@@ -106,14 +105,12 @@ test('Different namespaces have independent authentication states', function () 
 
 	// Switch back to default namespace - customer should still be logged in
 	$storage->setNamespace('');
-	$user->refreshStorage(); // Reload from new namespace
 	Assert::true($user->isLoggedIn());
 	Assert::same('customer', $user->getId());
 	Assert::same(['user'], $user->getRoles());
 
 	// Switch to admin namespace - admin should still be logged in
 	$storage->setNamespace('admin');
-	$user->refreshStorage(); // Reload from new namespace
 	Assert::true($user->isLoggedIn());
 	Assert::same('admin', $user->getId());
 	Assert::same(['admin'], $user->getRoles());
@@ -141,7 +138,6 @@ test('Logout in one namespace does not affect other namespaces', function () {
 
 	// Frontend should still be logged in
 	$storage->setNamespace('frontend');
-	$user->refreshStorage(); // Reload from new namespace
 	Assert::true($user->isLoggedIn());
 	Assert::same('customer', $user->getId());
 });
@@ -164,13 +160,11 @@ test('Identity is preserved after logout when not clearing in one namespace', fu
 
 	// Switch to namespace B - should not have identity
 	$storage->setNamespace('B');
-	$user->refreshStorage(); // Reload from new namespace
 	Assert::false($user->isLoggedIn());
 	Assert::null($user->getIdentity());
 
 	// Back to A - identity should still be there
 	$storage->setNamespace('A');
-	$user->refreshStorage(); // Reload from new namespace
 	Assert::false($user->isLoggedIn());
 	Assert::same('john', $user->getIdentity()->getId());
 });
@@ -198,29 +192,24 @@ test('Multiple namespaces can be used simultaneously', function () {
 	// Verify all contexts are still independent
 	foreach ($contexts as $namespace => $username) {
 		$storage->setNamespace($namespace);
-		$user->refreshStorage(); // Reload from new namespace
 		Assert::true($user->isLoggedIn());
 		Assert::same($username, $user->getId());
 	}
 
 	// Logout from one
 	$storage->setNamespace('backend');
-	$user->refreshStorage(); // Reload from new namespace
 	$user->logout();
 
 	// Verify others are unaffected
 	$storage->setNamespace('frontend');
-	$user->refreshStorage(); // Reload from new namespace
 	Assert::true($user->isLoggedIn());
 	Assert::same('customer1', $user->getId());
 
 	$storage->setNamespace('api');
-	$user->refreshStorage(); // Reload from new namespace
 	Assert::true($user->isLoggedIn());
 	Assert::same('apiuser', $user->getId());
 
 	$storage->setNamespace('backend');
-	$user->refreshStorage(); // Reload from new namespace
 	Assert::false($user->isLoggedIn());
 });
 
@@ -237,7 +226,6 @@ test('Empty namespace is valid and separate from other namespaces', function () 
 
 	// Named namespace
 	$storage->setNamespace('special');
-	$user->refreshStorage(); // Reload from new namespace
 	Assert::false($user->isLoggedIn());
 	$user->login('user2', 'xxx');
 	Assert::true($user->isLoggedIn());
@@ -245,7 +233,6 @@ test('Empty namespace is valid and separate from other namespaces', function () 
 
 	// Back to empty namespace
 	$storage->setNamespace('');
-	$user->refreshStorage(); // Reload from new namespace
 	Assert::true($user->isLoggedIn());
 	Assert::same('user1', $user->getId());
 });
@@ -272,7 +259,6 @@ test('Logout event fires only for actual logout, not namespace switch', function
 
 	// Login to namespace B
 	$storage->setNamespace('B');
-	$user->refreshStorage(); // Reload from new namespace
 	$user->login('jane', 'xxx');
 	Assert::same(1, $logoutCount); // No additional logout
 
@@ -282,7 +268,34 @@ test('Logout event fires only for actual logout, not namespace switch', function
 
 	// Switch to A (nothing logged in there anymore)
 	$storage->setNamespace('A');
-	$user->refreshStorage(); // Reload from new namespace
 	Assert::false($user->isLoggedIn());
 	Assert::same(2, $logoutCount); // No logout event for checking status
+});
+
+
+test('the state read before the switch does not get to another namespace', function () {
+	$storage = new MockNamespacedStorage;
+	$user = new Nette\Security\User($storage, new SimpleAuthenticator);
+	$user->login('customer', 'xxx');
+	$loggedOut = 0;
+	$user->onLoggedOut[] = function () use (&$loggedOut) { $loggedOut++; };
+
+	$storage->setNamespace('admin');
+	Assert::false($user->isLoggedIn());
+	Assert::null($user->getId());
+	Assert::same(['guest'], $user->getRoles());
+
+	// the login of an admin is not a logout of the customer
+	$user->login('admin', 'xxx');
+	Assert::same(0, $loggedOut);
+	$storage->setNamespace('');
+	Assert::same('customer', $user->getId());
+
+	// a logout concerns only the current one
+	$storage->setNamespace('admin');
+	$user->logout(clearIdentity: true);
+	Assert::same(1, $loggedOut);
+	Assert::false($user->isLoggedIn());
+	$storage->setNamespace('');
+	Assert::same('customer', $user->getId());
 });
