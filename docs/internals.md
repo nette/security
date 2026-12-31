@@ -129,7 +129,9 @@ The few non-obvious invariants:
   switch (multiple independent logins per session) `loadStoredData()` notices it by
   the method `getNamespace()`, which `UserStorage` does not have, and reads the state
   again: the former one would let a user of the website into the administration.
-  `refreshStorage()` discards it by hand.
+  `refreshStorage()` discards it by hand, and so does `setAuthenticator()`,
+  as an identity loaded earlier has not passed the `wakeupIdentity()` of the new
+  authenticator.
 - **A visitor has no identity of any kind.** An application that keeps data about
   one, such as the permissions of the group of guests, reads them from where it
   has them.

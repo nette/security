@@ -267,3 +267,14 @@ test('login with a token instead of the identity is refused', function () {
 	);
 	Assert::false($user->isLoggedIn());
 });
+
+
+test('setAuthenticator() makes the identity pass its wakeupIdentity()', function () {
+	$storage = new Nette\Security\MemoryStorage;
+	$storage->saveAuthentication(new SimpleIdentity('john'));
+	$user = new Nette\Security\User($storage);
+	Assert::same([], $user->getRoles());
+
+	$user->setAuthenticator(new AuthenticatorWithHandler);
+	Assert::same(['admin', 'user'], $user->getRoles());
+});

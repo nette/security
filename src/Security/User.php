@@ -213,6 +213,7 @@ class User
 	public function setAuthenticator(Authenticator $handler): static
 	{
 		$this->authenticator = $handler;
+		$this->refreshStorage(); // the identity has to pass its wakeupIdentity()
 		return $this;
 	}
 
