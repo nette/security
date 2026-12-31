@@ -26,7 +26,18 @@ Mockery::close();
 $response = Mockery::mock(Nette\Http\IResponse::class);
 $storage = new CookieStorage(new Nette\Http\Request(new Nette\Http\UrlScript, cookies: ['userid' => $id]), $response);
 Assert::true($storage->getState()[0]);
-$response->expects()->deleteCookie('userid', null, null);
+$response->expects()->setCookie('userid', '', -1, null, null, null, true, 'Lax');
 $storage->clearAuthentication(clearIdentity: true);
 Assert::same([false, null, null], $storage->getState());
+Mockery::close();
+
+
+// the cookie is deleted with the parameters it was set with
+$response = Mockery::mock(Nette\Http\IResponse::class);
+$storage = new CookieStorage(new Nette\Http\Request(new Nette\Http\UrlScript), $response);
+$storage->setCookieParameters('foo', 'example.com', 'None');
+$response->expects()->setCookie('foo', $id, null, null, 'example.com', null, true, 'None');
+$storage->saveAuthentication(new SimpleIdentity($id));
+$response->expects()->setCookie('foo', '', -1, null, 'example.com', null, true, 'None');
+$storage->clearAuthentication(clearIdentity: true);
 Mockery::close();

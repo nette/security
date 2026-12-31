@@ -95,7 +95,6 @@ test('token exchanged by wakeupIdentity() logs in the real identity', function (
 
 test('login that fails while being saved leaves nobody logged in', function () {
 	$response = Mockery::mock(Nette\Http\IResponse::class);
-	$response->shouldReceive('deleteCookie');
 	$response->shouldReceive('setCookie')->andThrow(new RuntimeException);
 	$user = new User(
 		new CookieStorage(new Nette\Http\Request(new Nette\Http\UrlScript), $response),
@@ -111,7 +110,7 @@ test('login that fails while being saved leaves nobody logged in', function () {
 
 test('logout is effective even when it fails while being saved', function () {
 	$response = Mockery::mock(Nette\Http\IResponse::class);
-	$response->shouldReceive('deleteCookie')->andThrow(new RuntimeException);
+	$response->shouldReceive('setCookie')->andThrow(new RuntimeException);
 	$request = new Nette\Http\Request(new Nette\Http\UrlScript, cookies: ['userid' => 'forged-token-123']);
 	$user = new User(new CookieStorage($request, $response), createHandler(new SimpleIdentity('john')));
 	Assert::true($user->isLoggedIn());

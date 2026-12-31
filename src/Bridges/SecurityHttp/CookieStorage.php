@@ -40,9 +40,7 @@ final class CookieStorage implements Nette\Security\UserStorage
 			throw new \LogicException('UID is too short.');
 		}
 
-		$this->response->setCookie(
-			$this->cookieName, $uid, $this->cookieExpiration, null, $this->cookieDomain, null, true, $this->cookieSameSite,
-		);
+		$this->sendCookie($uid, $this->cookieExpiration);
 		$this->uid = $uid;
 	}
 
@@ -50,7 +48,7 @@ final class CookieStorage implements Nette\Security\UserStorage
 	public function clearAuthentication(bool $clearIdentity): void
 	{
 		$this->uid = '';
-		$this->response->deleteCookie($this->cookieName, null, $this->cookieDomain);
+		$this->sendCookie('', -1);
 	}
 
 
@@ -83,5 +81,11 @@ final class CookieStorage implements Nette\Security\UserStorage
 		$this->cookieName = $name ?? $this->cookieName;
 		$this->cookieDomain = $domain ?? $this->cookieDomain;
 		$this->cookieSameSite = $sameSite ?? $this->cookieSameSite;
+	}
+
+
+	private function sendCookie(string $value, string|int|null $expire): void
+	{
+		$this->response->setCookie($this->cookieName, $value, $expire, null, $this->cookieDomain, null, true, $this->cookieSameSite);
 	}
 }
