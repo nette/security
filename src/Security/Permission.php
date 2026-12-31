@@ -464,6 +464,12 @@ class Permission implements Authorizator
 		if ($privileges === self::All) {
 			$privileges = [];
 
+		} elseif ($privileges === []) {
+			trigger_error(
+				'Empty list of privileges means all of them, nette/security 4.0 will throw an exception. Pass null for all privileges, or leave the rule out.',
+				E_USER_DEPRECATED,
+			);
+
 		} elseif (!is_array($privileges)) {
 			$privileges = [$privileges];
 		}

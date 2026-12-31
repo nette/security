@@ -176,3 +176,15 @@ test('removed roles have no say in the notice', function () {
 	$acl->deny('guest', 'article');
 	Assert::true($acl->isAllowed('admin', 'article', 'view'));
 });
+
+
+test('an empty list of privileges', function () {
+	$acl = createAcl();
+	$message = 'Empty list of privileges means all of them, nette/security 4.0 will throw an exception. Pass null for all privileges, or leave the rule out.';
+	Assert::error(fn() => $acl->allow('guest', 'article', []), E_USER_DEPRECATED, $message);
+	Assert::true($acl->isAllowed('guest', 'article', 'view'));
+	Assert::error(fn() => $acl->removeAllow('guest', 'article', []), E_USER_DEPRECATED, $message);
+	Assert::false($acl->isAllowed('guest', 'article', 'view'));
+	$acl->allow('guest', 'article');
+	Assert::true($acl->isAllowed('guest', 'article', 'view'));
+});
