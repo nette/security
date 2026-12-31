@@ -19,7 +19,9 @@ use function is_string, strlen;
 final class CookieStorage implements Nette\Security\UserStorage
 {
 	private const MinLength = 13;
-	private ?string $uid = null;
+
+	/** @var array<string, string>  by the name of the cookie, empty for a user who is not logged in */
+	private array $uids = [];
 	private string $cookieName = 'userid';
 	private ?string $cookieDomain = null;
 	private string $cookieSameSite = 'Lax';
@@ -41,26 +43,27 @@ final class CookieStorage implements Nette\Security\UserStorage
 		}
 
 		$this->sendCookie($uid, $this->cookieExpiration);
-		$this->uid = $uid;
+		$this->uids[$this->cookieName] = $uid;
 	}
 
 
 	public function clearAuthentication(bool $clearIdentity): void
 	{
-		$this->uid = '';
+		$this->uids[$this->cookieName] = '';
 		$this->sendCookie('', -1);
 	}
 
 
 	public function getState(): array
 	{
-		if ($this->uid === null) {
+		if (!isset($this->uids[$this->cookieName])) {
 			$uid = $this->request->getCookie($this->cookieName);
-			$this->uid = is_string($uid) && strlen($uid) >= self::MinLength ? $uid : '';
+			$this->uids[$this->cookieName] = is_string($uid) && strlen($uid) >= self::MinLength ? $uid : '';
 		}
 
-		return $this->uid
-			? [true, new Nette\Security\TokenIdentity($this->uid), null]
+		$uid = $this->uids[$this->cookieName];
+		return $uid
+			? [true, new Nette\Security\TokenIdentity($uid), null]
 			: [false, null, null];
 	}
 

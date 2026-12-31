@@ -149,6 +149,8 @@ logoutReason]`; everything else differs between the two implementations:
   `wakeupIdentity()` verifies it and returns the real one.
   `clearAuthentication()` **ignores `$clearIdentity`** — the cookie is always
   deleted, so **`persistIdentity` has no effect with cookie storage**.
+  The state is kept for each name of the cookie, but the `User` does not notice a
+  changed one, `refreshStorage()` has to follow.
 - In the DI bridge (`SecurityExtension`), `cookieDomain: 'domain'` is a magic
   literal resolved at runtime to the request's second-level domain.
 

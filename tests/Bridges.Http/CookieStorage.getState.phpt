@@ -28,3 +28,14 @@ $request = new Nette\Http\Request(new Nette\Http\UrlScript, cookies: ['foo' => $
 $storage = new CookieStorage($request, $response);
 $storage->setCookieParameters('foo');
 Assert::equal([true, new TokenIdentity($id), null], $storage->getState());
+
+// each cookie has a login of its own
+$id2 = '654321987654321';
+$request = new Nette\Http\Request(new Nette\Http\UrlScript, cookies: ['front' => $id, 'back' => $id2]);
+$storage = new CookieStorage($request, $response);
+$storage->setCookieParameters('front');
+Assert::equal([true, new TokenIdentity($id), null], $storage->getState());
+$storage->setCookieParameters('back');
+Assert::equal([true, new TokenIdentity($id2), null], $storage->getState());
+$storage->setCookieParameters('missing');
+Assert::same([false, null, null], $storage->getState());
