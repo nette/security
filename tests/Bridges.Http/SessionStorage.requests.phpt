@@ -137,3 +137,19 @@ test('logout that fails while being saved is effective', function () {
 	Assert::false($user->isLoggedIn());
 	Assert::false(createUser($session)->isLoggedIn());
 });
+
+
+test('session opened with readAndClose refuses to log in or out', function () {
+	$user = createUser(startRequest()->setOptions(['readAndClose' => true]));
+	Assert::exception(fn() => $user->login(new SimpleIdentity('john')), Nette\InvalidStateException::class, 'Cannot log in or out, %a%');
+	Assert::false($user->isLoggedIn());
+
+	$session = startRequest();
+	createUser($session)->login(new SimpleIdentity('john'));
+	$session = startRequest($session->getId())->setOptions(['readAndClose' => true]);
+	$user = createUser($session);
+	$user->onLoggedOut[] = fn() => Assert::fail('must not be called');
+	Assert::true($user->isLoggedIn());
+	Assert::exception(fn() => $user->logout(), Nette\InvalidStateException::class, 'Cannot log in or out, %a%');
+	Assert::false($user->isLoggedIn());
+});

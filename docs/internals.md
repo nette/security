@@ -138,7 +138,8 @@ logoutReason]`; everything else differs between the two implementations:
   ID (session-fixation defence) — login/logout mutate the whole session, not just
   the `Nette.Http.UserStorage/<namespace>` section. The order in
   `saveAuthentication()` matters: the ID first, `authenticated` last, so a failure
-  in between leaves nobody logged in. `setNamespace()` drops the
+  in between leaves nobody logged in. A session opened with `readAndClose` drops
+  every change silently, so both throw in it. `setNamespace()` drops the
   cached section; the `User`-side counterpart it needs is `refreshStorage()`.
 - **`CookieStorage` stores only `$identity->getId()`** and requires it to be at
   least 13 chars — i.e. a random token, never a database ID. `getState()`

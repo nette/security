@@ -33,6 +33,7 @@ final class SessionStorage implements Nette\Security\UserStorage
 	public function saveAuthentication(IIdentity $identity): void
 	{
 		$section = $this->getSessionSection();
+		$this->openForWriting();
 
 		// Session Fixation defence
 		$this->sessionHandler->regenerateId();
@@ -48,6 +49,7 @@ final class SessionStorage implements Nette\Security\UserStorage
 	public function clearAuthentication(bool $clearIdentity): void
 	{
 		$section = $this->getSessionSection();
+		$this->openForWriting();
 		$section->set('authenticated', false);
 		$section->set('reason', User::LogoutManual);
 		$section->set('authTime', null);
@@ -74,6 +76,18 @@ final class SessionStorage implements Nette\Security\UserStorage
 
 		if ($this->sessionSection && $this->sessionSection->get('authenticated')) {
 			$this->setupExpiration();
+		}
+	}
+
+
+	/**
+	 * Starts the session. One opened with the option readAndClose would silently drop the changes.
+	 */
+	private function openForWriting(): void
+	{
+		$this->sessionHandler->autoStart(forWrite: true);
+		if (!$this->sessionHandler->isStarted()) {
+			throw new Nette\InvalidStateException('Cannot log in or out, nothing can be written to the session. Check its options readAndClose and autoStart.');
 		}
 	}
 
