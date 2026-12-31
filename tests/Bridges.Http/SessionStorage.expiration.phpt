@@ -125,3 +125,15 @@ test('setExpiration(null) disables expiration', function () {
 	$storage2 = new SessionStorage($session);
 	Assert::true($storage2->getState()[0]);
 });
+
+
+test('Expiration in the past ends the login with the next request', function () {
+	$request = new Nette\Http\Request(new Nette\Http\UrlScript('http://localhost'));
+	$session = new Session($request, new Nette\Http\Response);
+	$storage = new SessionStorage($session);
+	$storage->setExpiration('-1 hour');
+	$storage->saveAuthentication(new SimpleIdentity('john'));
+
+	$storage2 = new SessionStorage($session);
+	Assert::equal([false, new SimpleIdentity('john'), User::LogoutInactivity], $storage2->getState());
+});

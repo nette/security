@@ -136,7 +136,7 @@ final class SessionStorage implements Nette\Security\UserStorage
 			$section->remove();
 		}
 
-		if ($section->get('authenticated') && $section->get('expireDelta') > 0) { // check time expiration
+		if ($section->get('authenticated') && $section->get('expireDelta') !== null) { // check time expiration
 			if ($section->get('expireTime') < time()) {
 				$section->set('reason', User::LogoutInactivity);
 				$section->set('authenticated', false);
