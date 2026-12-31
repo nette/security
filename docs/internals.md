@@ -76,7 +76,8 @@ A rule may carry an `assert` callback. In `getRuleType()`:
 - **The one exception is the ultimate default rule** (all resources, all roles,
   all privileges). A failed assertion there has nothing left to fall back to, so
   it returns the **inverted** type (`Allow`→`Deny`, `Deny`→`Allow`) to force a
-  definite answer.
+  definite answer. What holds in 4.0 then is kept in `otherwise` of that rule, only
+  to report a difference.
 - Assertions receive **string IDs**, not objects. To reach the actual queried
   object they call `getQueriedRole()` / `getQueriedResource()`, which return
   whatever was passed to `isAllowed()`.

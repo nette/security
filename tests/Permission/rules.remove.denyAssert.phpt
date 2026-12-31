@@ -17,6 +17,7 @@ function falseAssertion()
 
 
 $acl = new Permission;
+$acl->allow();
 $acl->deny(null, null, null, 'falseAssertion');
 Assert::true($acl->isAllowed());
 $acl->removeDeny();

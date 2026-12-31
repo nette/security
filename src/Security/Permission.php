@@ -480,8 +480,19 @@ class Permission implements Authorizator
 				foreach ($roles as $role) {
 					$rules = &$this->getRules($resource, $role, create: true);
 					if ($privileges === []) {
-						$rules['allPrivileges']['type'] = $type;
-						$rules['allPrivileges']['assert'] = $assertion;
+						$otherwise = match (true) { // what holds in 4.0 when the assertion fails on the default rule
+							!$assertion => $type,
+							$type === self::Allow => self::Deny,
+							default => $rules['allPrivileges']['otherwise'] ?? self::Deny,
+						};
+						if ($role === self::All && $resource === self::All && $assertion && $type === $otherwise) {
+							trigger_error(
+								'Denying everything on a condition allows everything to everyone when the condition is not met, nette/security 4.0 will keep it denied. Call allow() first if that is the intention.',
+								E_USER_DEPRECATED,
+							);
+						}
+
+						$rules['allPrivileges'] = ['type' => $type, 'assert' => $assertion, 'otherwise' => $otherwise];
 						if (!isset($rules['byPrivilege'])) {
 							$rules['byPrivilege'] = [];
 						}
@@ -511,6 +522,13 @@ class Permission implements Authorizator
 									],
 									'byPrivilege' => [],
 								];
+
+							} elseif ($type === self::Allow && ($rules['allPrivileges']['otherwise'] ?? self::Deny) === self::Allow) {
+								$rules['allPrivileges']['otherwise'] = self::Deny;
+								trigger_error(
+									'Everything stays allowed when the condition of deny() is not met, nette/security 4.0 will deny it after removeAllow(). Leave removeAllow() out to keep it allowed.',
+									E_USER_DEPRECATED,
+								);
 							}
 
 							continue;
