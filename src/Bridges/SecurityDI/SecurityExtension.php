@@ -45,7 +45,10 @@ class SecurityExtension extends Nette\DI\CompilerExtension
 
 	public function getConfigSchema(): Nette\Schema\Schema
 	{
-		$rule = Expect::anyOf(Expect::string(), Expect::listOf('string|array|null')->max(3));
+		$rule = Expect::anyOf(
+			Expect::string(),
+			Expect::listOf(Expect::anyOf(Expect::string(), Expect::array()->min(1), null))->min(1)->max(3),
+		);
 		return Expect::structure([
 			'debugger' => Expect::bool(),
 			'users' => Expect::arrayOf(

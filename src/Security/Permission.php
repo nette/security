@@ -456,10 +456,7 @@ class Permission implements Authorizator, Voter
 			$privileges = [];
 
 		} elseif ($privileges === []) {
-			trigger_error(
-				'Empty list of privileges means all of them, nette/security 4.0 will throw an exception. Pass null for all privileges, or leave the rule out.',
-				E_USER_DEPRECATED,
-			);
+			throw new Nette\InvalidArgumentException('List of privileges must not be empty, null stands for all privileges.');
 
 		} elseif (!is_array($privileges)) {
 			$privileges = [$privileges];

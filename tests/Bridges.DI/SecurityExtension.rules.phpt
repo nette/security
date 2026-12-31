@@ -101,3 +101,10 @@ Assert::exception(
 		XX, 'neon')))->compile(),
 	Nette\DI\InvalidConfigurationException::class,
 );
+
+foreach (['[]', '[guest, article, []]', '[guest, [], view]'] as $rule) { // an empty list would mean everything or nothing
+	Assert::exception(
+		fn() => makeCompiler()->addConfig($loader->load(Tester\FileMock::create("security: {rules: {allow: [$rule]}}", 'neon')))->compile(),
+		Nette\DI\InvalidConfigurationException::class,
+	);
+}

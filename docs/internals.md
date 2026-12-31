@@ -19,6 +19,10 @@ found", `true` = allow, `false` = deny. The **default state is deny-all**: the
 root rule (`$rules['allResources']['allRoles']['allPrivileges']`) is seeded to
 `Deny`, so an ACL with no rules denies everything (whitelist model).
 
+`setRule()` normalizes `null` privileges to `[]`, so an empty list from the caller
+has to be refused before that: it would mean all privileges, whereas an empty list
+of roles or resources means none.
+
 ## `$rules`: a three-axis nested map with string keys
 
 The entire ACL state is one nested array (`Permission::$rules`) indexed on
