@@ -137,3 +137,22 @@ test('Expiration in the past ends the login with the next request', function () 
 	$storage2 = new SessionStorage($session);
 	Assert::equal([false, new SimpleIdentity('john'), User::LogoutInactivity], $storage2->getState());
 });
+
+
+test('Expired login is not revived when the first access to the session fails', function () {
+	$url = new Nette\Http\UrlScript('http://localhost');
+	$session = new Session(new Nette\Http\Request($url), new Nette\Http\Response);
+	$storage = new SessionStorage($session);
+	$storage->setExpiration('-1 hour');
+	$storage->saveAuthentication(new SimpleIdentity('john'));
+	$id = $session->getId();
+	$session->close();
+	session_id('');
+
+	$session = new Session(new Nette\Http\Request($url, cookies: [session_name() => $id]), new Nette\Http\Response);
+	$session->onStart[] = fn() => throw new RuntimeException('failure');
+	$user = new User(new SessionStorage($session));
+	Assert::exception(fn() => $user->isLoggedIn(), RuntimeException::class, 'failure');
+	Assert::false($user->isLoggedIn());
+	Assert::same(User::LogoutInactivity, $user->getLogoutReason());
+});

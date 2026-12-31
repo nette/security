@@ -128,7 +128,7 @@ final class SessionStorage implements Nette\Security\UserStorage
 			return $this->sessionSection;
 		}
 
-		$this->sessionSection = $section = $this->sessionHandler->getSection('Nette.Http.UserStorage/' . $this->namespace);
+		$section = $this->sessionHandler->getSection('Nette.Http.UserStorage/' . $this->namespace);
 
 		$authenticated = $section->get('authenticated');
 		$identity = $section->get('identity');
@@ -152,6 +152,6 @@ final class SessionStorage implements Nette\Security\UserStorage
 			$section->remove(['expireTime', 'expireDelta', 'expireIdentity', 'authTime']);
 		}
 
-		return $this->sessionSection;
+		return $this->sessionSection = $section; // only when checked, a failure must not leave an expired login
 	}
 }
