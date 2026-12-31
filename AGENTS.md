@@ -35,7 +35,7 @@ persistence (`UserStorage`: session or cookie). Standalone library. Developers
 ```bash
 # Run all tests
 vendor/bin/tester tests -s        # or: composer tester
-vendor/bin/tester tests/Security.DI/ -s
+vendor/bin/tester tests/Bridges.DI/ -s
 
 # Static analysis (PHPStan level 8)
 composer phpstan
@@ -46,9 +46,9 @@ composer phpstan
 - Every file starts with `declare(strict_types=1);`; **tabs**; single quotes unless
   the string has an apostrophe; no `Abstract`/`Interface`/`I` prefixes; Nette Coding
   Standard. Mark password parameters with `#[\SensitiveParameter]`.
-- Tests are Nette Tester `.phpt` (`tests/Security/`, `tests/Security.DI/`,
-  `tests/Security.Http/`) plus PHPStan type tests in `tests/types/`;
-  `Permission*.phpt` holds 40+ ACL scenarios.
+- Tests are Nette Tester `.phpt` in folders by topic (`tests/User/`,
+  `tests/Permission/` with 40+ ACL scenarios, `tests/Bridges.Http/`, ...) plus
+  PHPStan type tests in `tests/types/`.
 - Commit messages: lowercase imperative, no trailing period, `component: change`
   (e.g. `User: support for custom authenticators`).
 
