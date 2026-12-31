@@ -37,6 +37,7 @@ class Permission implements Authorizator, Voter
 				'allPrivileges' => [
 					'type' => self::Deny,
 					'assert' => null,
+					'otherwise' => self::Deny,
 				],
 				'byPrivilege' => [],
 			],
@@ -467,19 +468,15 @@ class Permission implements Authorizator, Voter
 				foreach ($roles as $role) {
 					$rules = &$this->getRules($resource, $role, create: true);
 					if ($privileges === []) {
-						$otherwise = match (true) { // what holds in 4.0 when the assertion fails on the default rule
-							!$assertion => $type,
-							$type === self::Allow => self::Deny,
-							default => $rules['allPrivileges']['otherwise'] ?? self::Deny,
-						};
-						if ($role === self::All && $resource === self::All && $assertion && $type === $otherwise) {
-							trigger_error(
-								'Denying everything on a condition allows everything to everyone when the condition is not met, nette/security 4.0 will keep it denied. Call allow() first if that is the intention.',
-								E_USER_DEPRECATED,
-							);
-						}
-
-						$rules['allPrivileges'] = ['type' => $type, 'assert' => $assertion, 'otherwise' => $otherwise];
+						$rules['allPrivileges'] = [
+							'type' => $type,
+							'assert' => $assertion,
+							'otherwise' => match (true) { // what holds when the assertion fails on the default rule
+								!$assertion => $type,
+								$type === self::Allow => self::Deny,
+								default => $rules['allPrivileges']['otherwise'] ?? self::Deny,
+							},
+						];
 						if (!isset($rules['byPrivilege'])) {
 							$rules['byPrivilege'] = [];
 						}
@@ -506,16 +503,13 @@ class Permission implements Authorizator, Voter
 									'allPrivileges' => [
 										'type' => self::Deny,
 										'assert' => null,
+										'otherwise' => self::Deny,
 									],
 									'byPrivilege' => array_filter($rules['byPrivilege'], fn(array $rule) => $rule['type'] !== $type),
 								];
 
-							} elseif ($type === self::Allow && ($rules['allPrivileges']['otherwise'] ?? self::Deny) === self::Allow) {
+							} elseif ($type === self::Allow) { // also the permission a conditional denial would return to
 								$rules['allPrivileges']['otherwise'] = self::Deny;
-								trigger_error(
-									'Everything stays allowed when the condition of deny() is not met, nette/security 4.0 will deny it after removeAllow(). Leave removeAllow() out to keep it allowed.',
-									E_USER_DEPRECATED,
-								);
 							}
 
 							continue;
@@ -591,7 +585,7 @@ class Permission implements Authorizator, Voter
 
 			$roles = $role === self::All ? [] : $this->getRoleLine($role);
 			return $this->getEffectiveType($roles, $resources, $privilege)
-				?? ($this->getRuleType(self::All, self::All, self::All) ?: null);
+				?? $this->getDefaultType();
 
 		} finally {
 			// restores previous values to keep the method re-entrant (assertions may call isAllowed() again)
@@ -780,20 +774,22 @@ class Permission implements Authorizator, Voter
 			$rule = $rules['byPrivilege'][$privilege];
 		}
 
-		if ($rule['assert'] === null || $rule['assert']($this, $role, $resource, $privilege)) {
-			return $rule['type'];
+		return $rule['assert'] === null || $rule['assert']($this, $role, $resource, $privilege)
+			? $rule['type']
+			: null;
+	}
 
-		} elseif ($resource !== self::All || $role !== self::All || $privilege !== self::All) {
-			return null;
 
-		} elseif ($rule['type'] === self::Allow) {
-			// failed assertion on the ultimate default rule (all roles, all resources, all privileges):
-			// there is nothing left to fall back to, so the inverted type is returned to give a definite answer
-			return self::Deny;
-
-		} else {
-			return self::Allow;
-		}
+	/**
+	 * Returns the type of the ultimate default rule (all Roles, all Resources, all privileges), or null when
+	 * it denies without a condition, as it does until something is allowed.
+	 */
+	private function getDefaultType(): ?bool
+	{
+		$rule = $this->rules['allResources']['allRoles']['allPrivileges'];
+		return $rule['assert'] && $rule['assert']($this, self::All, self::All, self::All)
+			? $rule['type']
+			: ($rule['otherwise'] ?: null);
 	}
 
 

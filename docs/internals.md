@@ -84,7 +84,7 @@ administrator" can be said: `allow('admin')` with `deny(null, 'article')` denies
 For a single privilege the first definitive `Allow`/`Deny` found in this order is
 returned; if the whole traversal finds nothing, the deny-all root answers.
 
-## Assertions: conditional rules, an inverted default, and queried-state lifetime
+## Assertions: conditional rules, the default behind them, and queried-state lifetime
 
 A rule may carry an `assert` callback. In `getRuleType()`:
 
@@ -93,10 +93,12 @@ A rule may carry an `assert` callback. In `getRuleType()`:
   absent. This is the trap for anyone reading only static rules: a present rule
   can be silently skipped at query time.
 - **The one exception is the ultimate default rule** (all resources, all roles,
-  all privileges). A failed assertion there has nothing left to fall back to, so
-  it returns the **inverted** type (`Allow`→`Deny`, `Deny`→`Allow`) to force a
-  definite answer. What holds in 4.0 then is kept in `otherwise` of that rule, only
-  to report a difference.
+  all privileges), answered by `getDefaultType()`. A failed assertion there has
+  nothing left to fall back to, so the cell remembers in `otherwise` what holds
+  then: after a conditional `allow()` a denial, after a conditional `deny()`
+  whatever was the default before. So `deny()` on a condition never opens an ACL
+  that nobody opened by `allow()`, and `removeAllow()` closes it also under such a
+  denial.
 - Assertions receive the role and resource **of the matching rule**, which under
   inheritance are ancestors of the queried ones; `getQueriedRole()` /
   `getQueriedResource()` return the names that were queried. Both are strings
@@ -230,9 +232,10 @@ The few non-obvious invariants:
   is a permission for the roles of the ACL, as in 3.x. The default
   rule is the one cell all resources × all roles × all privileges, so a
   `deny()` with no arguments, which writes that cell, abstains as well, and so
-  does a failed assertion on it that inverts it to a deny. `Permission::decide()`
-  tells the two apart by returning `null` for the default deny; `isAllowed()`
-  maps that to `false`. `isAllowed()` is `final`: `vote()` does not call it, so
+  does a denial left after a failed assertion on it. Only a denial of everything
+  whose assertion is met is explicit and forbids. `Permission::getDefaultType()`
+  returns `null` for the default deny; `isAllowed()` maps that to `false`. It is
+  `final`: `vote()` does not call it, so
   an override would be bypassed by `User::isAllowed()`. Unlike its
   role-based `isAllowed()` it is **lenient**: a role or resource the ACL does not
   know (an object that is not a `Resource`, a class name, a role used only by
@@ -320,7 +323,7 @@ logoutReason]`; everything else differs between the two implementations:
 | Rule constants, `?bool` typing | `Authorizator`, `Permission::getRuleType` |
 | ACL state shape | `Permission::$rules`, `getRules` |
 | Resolution order (resource × role × privilege) | `Permission::decide`, `getEffectiveType`, `getRoleLine`, `findRules` |
-| Assertions, queried role/resource | `Permission::getRuleType`, `getQueriedRole`/`getQueriedResource` |
+| Assertions, queried role/resource | `Permission::getRuleType`, `getDefaultType`, `getQueriedRole`/`getQueriedResource` |
 | Effective roles, login state | `User::createPrincipal`, `getPrincipal` |
 | Voters, the principal, combining votes, the ACL as a voter | `Voter`, `TypedVoter`, `Vote`, `Principal::isAllowed`, `User::getPrincipal`, `Permission::vote`, `SecurityExtension::beforeCompile` |
 | Identity lifecycle, veto, seams | `User::loadStoredData`, `login`/`logout`, `IdentityHandler` |

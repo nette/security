@@ -4,7 +4,7 @@
  * Test: Nette\Security\Permission Ensures that the default rule obeys its assertion.
  */
 
-use Nette\Security\Permission;
+use Nette\Security\{Permission, Principal, Vote};
 use Tester\Assert;
 
 require __DIR__ . '/../bootstrap.php';
@@ -16,35 +16,35 @@ function falseAssertion()
 }
 
 
+// a denial on a condition that is not met does not allow what was denied
 $acl = new Permission;
-Assert::error(
-	fn() => $acl->deny(null, null, null, 'falseAssertion'),
-	E_USER_DEPRECATED,
-	'Denying everything on a condition allows everything to everyone when the condition is not met, nette/security 4.0 will keep it denied. Call allow() first if that is the intention.',
-);
-Assert::true($acl->isAllowed(null, null, 'somePrivilege'));
+$acl->deny(null, null, null, 'falseAssertion');
+Assert::false($acl->isAllowed(null, null, 'somePrivilege'));
 
-// a permission on a condition before it changes nothing
-$acl = new Permission;
-$acl->allow(null, null, null, 'falseAssertion');
-Assert::error(
-	fn() => $acl->deny(null, null, null, 'falseAssertion'),
-	E_USER_DEPRECATED,
-	'Denying everything on a condition allows everything to everyone%a%',
-);
-
-// what was allowed without a condition stays so in 4.0 too, nothing to report
+// but keeps allowed what was allowed
 $acl = new Permission;
 $acl->allow();
 $acl->deny(null, null, null, 'falseAssertion');
+Assert::true($acl->isAllowed(null, null, 'somePrivilege'));
 $acl->deny(null, null, null, 'falseAssertion');
 Assert::true($acl->isAllowed(null, null, 'somePrivilege'));
+$acl->deny(null, null, null, fn() => true);
+Assert::false($acl->isAllowed(null, null, 'somePrivilege'));
 
-// unless the permission is removed, 4.0 then has nothing to return to
-Assert::error(
-	fn() => $acl->removeAllow(),
-	E_USER_DEPRECATED,
-	'Everything stays allowed when the condition of deny() is not met, nette/security 4.0 will deny it after removeAllow().%a%',
-);
-Assert::true($acl->isAllowed(null, null, 'somePrivilege'));
+// unless the permission is removed, the denial itself stays
+$acl = new Permission;
+$acl->allow();
+$acl->deny(null, null, null, function () use (&$met) { return $met; });
 $acl->removeAllow();
+Assert::false($acl->isAllowed(null, null, 'somePrivilege'));
+$guest = new Principal(null);
+Assert::same(Vote::Abstain, $acl->vote($guest, null, 'somePrivilege'));
+$met = true;
+Assert::same(Vote::Forbid, $acl->vote($guest, null, 'somePrivilege'));
+
+// a permission on a condition that is not met allows nothing
+$acl = new Permission;
+$acl->allow(null, null, null, 'falseAssertion');
+Assert::false($acl->isAllowed(null, null, 'somePrivilege'));
+$acl->deny(null, null, null, 'falseAssertion');
+Assert::false($acl->isAllowed(null, null, 'somePrivilege'));

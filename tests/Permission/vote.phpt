@@ -149,6 +149,21 @@ test('the default rule abstains when it denies, also when set explicitly', funct
 });
 
 
+test('everything denied on a condition is forbidden when the condition is met', function () {
+	$acl = createAcl();
+	$acl->deny(null, null, null, fn() => true);
+	Assert::same(Vote::Forbid, vote($acl, ['guest'], 'page', 'view'));
+	Assert::same(Vote::Forbid, vote($acl, ['unknown'], 'page', 'view'));
+
+	$acl->deny(null, null, null, fn() => false);
+	Assert::same(Vote::Abstain, vote($acl, ['guest'], 'page', 'view'));
+
+	$acl->allow();
+	$acl->deny(null, null, null, fn() => true);
+	Assert::same(Vote::Forbid, vote($acl, ['guest'], 'page', 'view'));
+});
+
+
 test('a failed assertion makes the rule not apply', function () {
 	$acl = createAcl();
 	$acl->deny('editor', 'article', 'edit', fn() => false);
@@ -162,7 +177,7 @@ test('a failed assertion makes the rule not apply', function () {
 	Assert::same(Vote::Abstain, vote($acl, ['editor'], 'article', 'edit'));
 
 	$acl = createAcl();
-	$acl->allow(null, null, null, fn() => false); // the default rule inverts a failed assertion to a deny
+	$acl->allow(null, null, null, fn() => false); // the default deny-all holds
 	Assert::same(Vote::Abstain, vote($acl, ['guest'], 'page', 'view'));
 });
 
