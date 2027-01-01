@@ -256,6 +256,13 @@ class User
 				? $this->authenticator->getGuestIdentity()
 				: null;
 			$this->guestIdentityResolved = true;
+			if ($this->guestIdentity) {
+				trigger_error(
+					'Guest identity is deprecated and nette/security 4.0 does not support it, remove the method '
+					. get_debug_type($this->authenticator) . '::getGuestIdentity(). The role of a visitor is set by User::$guestRole.',
+					E_USER_DEPRECATED,
+				);
+			}
 		}
 
 		return $this->guestIdentity;

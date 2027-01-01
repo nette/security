@@ -55,5 +55,5 @@ test('guest identity with empty roles is returned as-is (no guestRole)', functio
 	$user = new User(new MockUserStorage, $authenticator);
 
 	Assert::false($user->isLoggedIn());
-	Assert::same([], $user->getRoles());
+	Assert::same([], @$user->getRoles()); // @ guest identity is deprecated
 });

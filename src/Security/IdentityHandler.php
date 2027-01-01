@@ -10,7 +10,7 @@ namespace Nette\Security;
 
 /**
  * Serializes and restores identity to/from persistent storage.
- * @method ?IIdentity getGuestIdentity()
+ * @method ?IIdentity getGuestIdentity()  deprecated, version 4.0 does not call it
  */
 interface IdentityHandler
 {

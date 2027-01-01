@@ -132,7 +132,8 @@ The few non-obvious invariants:
   its resolution is cached and invalidated by `setAuthenticator`/`refreshStorage`.
   It comes from `getGuestIdentity()` on the `IdentityHandler` authenticator — an
   **optional** method declared only as `@method` phpDoc and detected via
-  `method_exists`, not part of the interface proper.
+  `method_exists`, not part of the interface proper. It is deprecated and triggers a
+  notice, 4.0 knows no guest identity.
 - **`User::isAllowed()` is a disjunction over effective roles**: the user
   is allowed if **any single** of their roles is allowed — a deny resolved for
   one role never vetoes another role's allow. Single-role resolution lives in

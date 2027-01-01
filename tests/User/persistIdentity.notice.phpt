@@ -124,7 +124,7 @@ namespace
 	});
 
 
-	test('the guest identity is not reported', function () {
+	test('the guest identity is reported as deprecated', function () {
 		$handler = new class extends Nette\Security\SimpleAuthenticator implements IdentityHandler {
 			public function __construct()
 			{
@@ -150,6 +150,13 @@ namespace
 			}
 		};
 		$user = new User(new MockUserStorage, $handler);
-		Assert::same([], getNotices(fn() => Assert::same('visitor', $user->getId())));
+		$notices = getNotices(function () use ($user) {
+			Assert::same('visitor', $user->getId());
+			Assert::same([], $user->getRoles());
+		});
+		Assert::same([
+			'Guest identity is deprecated and nette/security 4.0 does not support it, remove the method'
+			. ' Nette\Security\SimpleAuthenticator@anonymous::getGuestIdentity(). The role of a visitor is set by User::$guestRole.',
+		], $notices);
 	});
 }

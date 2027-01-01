@@ -10,6 +10,8 @@ use Tester\Assert;
 require __DIR__ . '/../bootstrap.php';
 require __DIR__ . '/MockUserStorage.php';
 
+error_reporting(E_ALL & ~E_USER_DEPRECATED); // guest identity is deprecated, see persistIdentity.notice.phpt
+
 
 class GuestAuthenticator implements Nette\Security\Authenticator, Nette\Security\IdentityHandler
 {
