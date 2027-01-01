@@ -25,35 +25,3 @@ test('logged-in identity with empty roles is returned as-is (no authenticatedRol
 	Assert::true($user->isLoggedIn());
 	Assert::same([], $user->getRoles());
 });
-
-
-test('guest identity with empty roles is returned as-is (no guestRole)', function () {
-	$authenticator = new class implements Nette\Security\Authenticator, Nette\Security\IdentityHandler {
-		public function authenticate(string $username, string $password): IIdentity
-		{
-			return new SimpleIdentity('john', ['admin']);
-		}
-
-
-		public function sleepIdentity(IIdentity $identity): IIdentity
-		{
-			return $identity;
-		}
-
-
-		public function wakeupIdentity(IIdentity $identity): ?IIdentity
-		{
-			return $identity;
-		}
-
-
-		public function getGuestIdentity(): ?IIdentity
-		{
-			return new SimpleIdentity('guest', []);
-		}
-	};
-	$user = new User(new MockUserStorage, $authenticator);
-
-	Assert::false($user->isLoggedIn());
-	Assert::same([], @$user->getRoles()); // @ guest identity is deprecated
-});

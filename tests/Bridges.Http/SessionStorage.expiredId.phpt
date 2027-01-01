@@ -40,12 +40,6 @@ class TokenHandler implements Authenticator, IdentityHandler
 		$this->wakeups++;
 		return $this->revoked ? null : new SimpleIdentity(123);
 	}
-
-
-	public function getGuestIdentity(): ?IIdentity
-	{
-		return null;
-	}
 }
 
 

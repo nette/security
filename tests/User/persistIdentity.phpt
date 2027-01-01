@@ -88,12 +88,6 @@ test('failed login leaves no identity', function () {
 		{
 			return $identity;
 		}
-
-
-		public function getGuestIdentity(): ?IIdentity
-		{
-			return null;
-		}
 	};
 	$user = new User(new MockUserStorage, $handler);
 	Assert::exception(fn() => $user->login('john', 'xxx'), RuntimeException::class);

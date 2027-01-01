@@ -78,6 +78,6 @@ composer phpstan
   auth** on a request (the per-request role-refresh/token seam); `sleepIdentity()`
   is its `login()`-time counterpart. **The state belongs to the namespace of
   the storage**, `User` reads it again after a switch.
-- User-facing how-to (fluent ACL API, `IdentityHandler`/guest identity, password
+- User-facing how-to (fluent ACL API, `IdentityHandler`, password
   hashing, NEON config, presenter integration, multiple authenticators) is manual
   material and lives in the public web docs, not here.

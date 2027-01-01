@@ -37,7 +37,7 @@ class User
 	#[\Deprecated('use User::LogoutInactivity', since: '3.2')]
 	public const LOGOUT_INACTIVITY = self::LogoutInactivity;
 
-	/** role for an unauthenticated user, unless a guest identity provides its own roles */
+	/** role of a user who is not logged in */
 	public string $guestRole = 'guest';
 
 	/** default role for authenticated user without own identity */
@@ -55,8 +55,6 @@ class User
 	private ?IIdentity $identity = null;
 	private ?bool $authenticated = null;
 	private ?int $logoutReason = null;
-	private ?IIdentity $guestIdentity = null;
-	private bool $guestIdentityResolved = false;
 
 	/** the one the state was read from, null for a storage without namespaces */
 	private ?string $namespace = null;
@@ -164,7 +162,7 @@ class User
 
 	/**
 	 * Returns the user identity. It outlives logout and expiration (unless $persistIdentity is disabled), so always
-	 * check isLoggedIn() too. When there is none, returns a guest identity if the authenticator provides one, or null.
+	 * check isLoggedIn() too; null if there is none.
 	 */
 	final public function getIdentity(): ?IIdentity
 	{
@@ -173,7 +171,7 @@ class User
 			$this->reportRetainedIdentity();
 		}
 
-		return $this->identity ?? $this->resolveGuestIdentity();
+		return $this->identity;
 	}
 
 
@@ -239,28 +237,6 @@ class User
 	}
 
 
-	/** Returns the guest identity provided by the IdentityHandler authenticator, or null. */
-	private function resolveGuestIdentity(): ?IIdentity
-	{
-		if (!$this->guestIdentityResolved) {
-			$this->guestIdentity = $this->authenticator instanceof IdentityHandler
-				&& method_exists($this->authenticator, 'getGuestIdentity')
-				? $this->authenticator->getGuestIdentity()
-				: null;
-			$this->guestIdentityResolved = true;
-			if ($this->guestIdentity) {
-				trigger_error(
-					'Guest identity is deprecated and nette/security 4.0 does not support it, remove the method '
-					. get_debug_type($this->authenticator) . '::getGuestIdentity(). The role of a visitor is set by User::$guestRole.',
-					E_USER_DEPRECATED,
-				);
-			}
-		}
-
-		return $this->guestIdentity;
-	}
-
-
 	/**
 	 * Returns the ID of the identity returned by getIdentity(), so always check isLoggedIn() too; null if there is
 	 * no identity.
@@ -278,8 +254,6 @@ class User
 	final public function refreshStorage(): void
 	{
 		$this->identity = $this->authenticated = $this->logoutReason = null;
-		$this->guestIdentity = null;
-		$this->guestIdentityResolved = false;
 	}
 
 
@@ -289,7 +263,6 @@ class User
 	public function setAuthenticator(Authenticator $handler): static
 	{
 		$this->authenticator = $handler;
-		$this->guestIdentityResolved = false;
 		return $this;
 	}
 
@@ -360,13 +333,13 @@ class User
 
 	/**
 	 * Returns effective roles derived from the login state, not from the (possibly retained) identity.
-	 * Logged in: the identity's roles, or authenticatedRole. Otherwise: the guest identity's roles, or guestRole.
+	 * Logged in: the identity's roles, or authenticatedRole. Otherwise: guestRole.
 	 * @return list<string>
 	 */
 	public function getRoles(): array
 	{
 		if (!$this->isLoggedIn()) {
-			return $this->resolveGuestIdentity()?->getRoles() ?? [$this->guestRole];
+			return [$this->guestRole];
 		}
 
 		$identity = $this->getIdentity();

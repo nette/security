@@ -104,7 +104,7 @@ The few non-obvious invariants:
 
 - **Effective roles track the login state, not the identity object**
   (`getRoles()`). Logged in → the identity's roles (or `authenticatedRole`);
-  **not** logged in → the guest identity's roles or `[guestRole]`. So after
+  **not** logged in → `[guestRole]`. So after
   `logout()`, even though the identity is **retained** by default
   (`persistIdentity`), the user drops to guest roles. This is why
   `isInRole()`/`isAllowed()` need no prior `isLoggedIn()` check — and why a
@@ -113,7 +113,7 @@ The few non-obvious invariants:
   reports with `E_USER_DEPRECATED` every place in the application that reads it
   once nobody is logged in, `true` keeps it silently, `false` behaves like 4.0. The
   notice appears just where 4.0 answers `null` instead: not in the handlers of
-  `$onLoggedOut`, and not for the guest identity, which the option does not concern.
+  `$onLoggedOut`.
   A read by a class of the `Nette` namespace is skipped, so Nette packages must not
   depend on the retained identity.
 - **With `persistIdentity` off, the identity of an expired login is hidden, not
@@ -130,8 +130,8 @@ The few non-obvious invariants:
   counterpart at `login()` time (e.g. storing only a token for cookie storage).
   The properties are assigned only after the hook returned, so a hook that
   throws leaves nothing cached and the next call loads (and asks the hook)
-  again; the same holds for the guest identity provider. Only `logout()` clears the
-  storage all the same and then lets the exception through. An identity still
+  again. Only `logout()` clears the storage all the same and then lets the
+  exception through. An identity still
   a `TokenIdentity` after this step throws `InvalidStateException`: a token
   from the client never becomes the user's identity unverified.
 - **The state belongs to the namespace of the storage it was read from.** After a
@@ -139,12 +139,9 @@ The few non-obvious invariants:
   the method `getNamespace()`, which `UserStorage` does not have, and reads the state
   again: the former one would let a user of the website into the administration.
   `refreshStorage()` discards it by hand.
-- **Guest identity is resolved on read only and never written to storage**;
-  its resolution is cached and invalidated by `setAuthenticator`/`refreshStorage`.
-  It comes from `getGuestIdentity()` on the `IdentityHandler` authenticator — an
-  **optional** method declared only as `@method` phpDoc and detected via
-  `method_exists`, not part of the interface proper. It is deprecated and triggers a
-  notice, 4.0 knows no guest identity.
+- **A visitor has no identity of any kind.** An application that keeps data about
+  one, such as the permissions of the group of guests, reads them from where it
+  has them.
 - **`User::isAllowed()` is a disjunction over effective roles**: the user
   is allowed if **any single** of their roles is allowed — a deny resolved for
   one role never vetoes another role's allow. Single-role resolution lives in
